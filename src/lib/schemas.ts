@@ -1,0 +1,118 @@
+import { z } from "zod";
+
+// Material types enum
+export const MaterialTypeSchema = z.enum([
+  "Creatine",
+  "HMB", 
+  "Beta-Alanine",
+  "Other"
+]);
+
+// Document types enum
+export const DocumentTypeSchema = z.enum([
+  "study",
+  "overview", 
+  "guideline",
+  "news",
+  "other"
+]);
+
+// Relevant segments enum
+export const RelevantSegmentSchema = z.enum([
+  "seniors_55",
+  "women_30_55",
+  "knowledge_workers", 
+  "athletes",
+  "post_menopause"
+]);
+
+// Topics enum
+export const TopicSchema = z.enum([
+  "cognitive",
+  "muscle",
+  "bone_health",
+  "fatigue", 
+  "metabolism",
+  "safety"
+]);
+
+// Main metadata schema
+export const MetadataSchema = z.object({
+  material_type: MaterialTypeSchema,
+  document_type: DocumentTypeSchema,
+  title: z.string().min(1, "Title is required").max(200, "Title too long"),
+  year: z.coerce
+    .number()
+    .int("Year must be an integer")
+    .min(1900, "Year must be after 1900")
+    .max(2100, "Year must be before 2100"),
+  relevant_segments: z.array(RelevantSegmentSchema).min(1, "At least one segment required"),
+  topics: z.array(TopicSchema).min(1, "At least one topic required"), 
+  is_core_reference: z.coerce.boolean()
+});
+
+// Type exports
+export type MaterialType = z.infer<typeof MaterialTypeSchema>;
+export type DocumentType = z.infer<typeof DocumentTypeSchema>;
+export type RelevantSegment = z.infer<typeof RelevantSegmentSchema>;
+export type Topic = z.infer<typeof TopicSchema>;
+export type Metadata = z.infer<typeof MetadataSchema>;
+
+// API request/response schemas
+export const ParseRequestSchema = z.object({
+  file: z.string(), // base64 encoded file
+  filename: z.string(),
+  context7: z.string().optional()
+});
+
+export const ParseResponseSchema = z.object({
+  markdown: z.string(),
+  tokens: z.number(),
+  costEstimate: z.number()
+});
+
+export const SaveMdRequestSchema = z.object({
+  markdown: z.string(),
+  filename: z.string().optional()
+});
+
+export const SaveMdResponseSchema = z.object({
+  driveFileId: z.string(),
+  driveWebViewLink: z.string()
+});
+
+export const ExtractMetadataRequestSchema = z.object({
+  markdown: z.string()
+});
+
+export const ExtractMetadataResponseSchema = z.object({
+  metadata: MetadataSchema,
+  success: z.boolean(),
+  errors: z.array(z.string()).optional()
+});
+
+// File upload schema
+export const FileUploadSchema = z.object({
+  file: z.instanceof(File),
+  size: z.number().max(50 * 1024 * 1024, "File size must be less than 50MB"),
+  type: z.string().refine(
+    (type) => type === "application/pdf",
+    "Only PDF files are allowed"
+  )
+});
+
+// User schema
+export const UserSchema = z.object({
+  id: z.string(),
+  email: z.string().email(),
+  password: z.string().min(8)
+});
+
+export type ParseRequest = z.infer<typeof ParseRequestSchema>;
+export type ParseResponse = z.infer<typeof ParseResponseSchema>;
+export type SaveMdRequest = z.infer<typeof SaveMdRequestSchema>;
+export type SaveMdResponse = z.infer<typeof SaveMdResponseSchema>;
+export type ExtractMetadataRequest = z.infer<typeof ExtractMetadataRequestSchema>;
+export type ExtractMetadataResponse = z.infer<typeof ExtractMetadataResponseSchema>;
+export type FileUpload = z.infer<typeof FileUploadSchema>;
+export type User = z.infer<typeof UserSchema>;

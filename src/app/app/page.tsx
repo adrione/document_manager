@@ -1,0 +1,527 @@
+'use client';
+
+import React, { useState } from 'react';
+import { UploadBox } from '@/components/UploadBox';
+import { MarkdownPreview } from '@/components/MarkdownPreview';
+import { MetadataCard } from '@/components/MetadataCard';
+import { MetadataForm } from '@/components/MetadataForm';
+import { DriveStatus } from '@/components/DriveStatus';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { 
+  Upload, 
+  FileText, 
+  Database, 
+  Activity,
+  Download,
+  AlertCircle,
+  CheckCircle,
+  Clock,
+  Bot
+} from 'lucide-react';
+import { useToast } from '@/hooks/use-toast';
+import type { Metadata, ParseResponse, SaveMdResponse, ExtractMetadataResponse } from '@/lib/schemas';
+
+// Create simple Tabs components
+const TabsComponent = ({ value, onValueChange, children, className }: {
+  value: string;
+  onValueChange: (value: string) => void;
+  children: React.ReactNode;
+  className?: string;
+}) => (
+  <div className={className}>
+    {children}
+  </div>
+);
+
+const TabsListComponent = ({ children, className }: {
+  children: React.ReactNode;
+  className?: string;
+}) => (
+  <div className={`inline-flex h-10 items-center justify-center rounded-md bg-muted p-1 text-muted-foreground ${className || ''}`}>
+    {children}
+  </div>
+);
+
+const TabsTriggerComponent = ({ value, children, active, onClick }: {
+  value: string;
+  children: React.ReactNode;
+  active: boolean;
+  onClick: () => void;
+}) => (
+  <button
+    onClick={onClick}
+    className={`inline-flex items-center justify-center whitespace-nowrap rounded-sm px-3 py-1.5 text-sm font-medium ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 ${
+      active 
+        ? 'bg-background text-foreground shadow-sm'
+        : 'hover:bg-background/50'
+    }`}
+  >
+    {children}
+  </button>
+);
+
+const TabsContentComponent = ({ value, activeValue, children }: {
+  value: string;
+  activeValue: string;
+  children: React.ReactNode;
+}) => (
+  <div className={`mt-4 ${value === activeValue ? 'block' : 'hidden'}`}>
+    {children}
+  </div>
+);
+
+interface ProcessingState {
+  isUploading: boolean;
+  isParsing: boolean;
+  isSaving: boolean;
+  isExtracting: boolean;
+}
+
+interface DocumentData {
+  file: File | null;
+  base64: string;
+  markdown: string;
+  metadata: Metadata | null;
+  parseStats: {
+    tokens: number;
+    costEstimate: number;
+  } | null;
+  driveInfo: {
+    fileId: string;
+    webViewLink: string;
+  } | null;
+}
+
+export default function HomePage() {
+  const { toast } = useToast();
+  const [activeTab, setActiveTab] = useState('preview');
+  const [isEditingMetadata, setIsEditingMetadata] = useState(false);
+  
+  const [processing, setProcessing] = useState<ProcessingState>({
+    isUploading: false,
+    isParsing: false,
+    isSaving: false,
+    isExtracting: false
+  });
+
+  const [document, setDocument] = useState<DocumentData>({
+    file: null,
+    base64: '',
+    markdown: '',
+    metadata: null,
+    parseStats: null,
+    driveInfo: null
+  });
+
+  // File upload and parsing
+  const handleFileSelect = async (file: File, base64: string) => {
+    setProcessing(prev => ({ ...prev, isUploading: true, isParsing: true }));
+    setDocument({
+      file,
+      base64,
+      markdown: '',
+      metadata: null,
+      parseStats: null,
+      driveInfo: null
+    });
+
+    try {
+      const response = await fetch('/api/parse', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          file: base64,
+          filename: file.name
+        })
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error('Parse API error:', response.status, errorText);
+        let errorMessage = 'Failed to parse document';
+        
+        try {
+          const error = JSON.parse(errorText);
+          errorMessage = error.error || errorMessage;
+        } catch {
+          errorMessage = `Server error (${response.status}): ${errorText.substring(0, 100)}`;
+        }
+        
+        throw new Error(errorMessage);
+      }
+
+      const result: ParseResponse = await response.json();
+      
+      setDocument(prev => ({
+        ...prev,
+        markdown: result.markdown,
+        parseStats: {
+          tokens: result.tokens,
+          costEstimate: result.costEstimate
+        }
+      }));
+
+      toast({
+        title: "Document parsed successfully",
+        description: `Processed ${result.tokens} tokens. Ready for metadata extraction.`
+      });
+
+      setActiveTab('preview');
+
+    } catch (error) {
+      console.error('Parse error:', error);
+      toast({
+        title: "Parsing failed",
+        description: error instanceof Error ? error.message : 'An unexpected error occurred',
+        variant: "destructive"
+      });
+    } finally {
+      setProcessing(prev => ({ ...prev, isUploading: false, isParsing: false }));
+    }
+  };
+
+  // Save to Google Drive
+  const handleSaveToGoogleDrive = async () => {
+    if (!document.markdown) {
+      toast({
+        title: "No content to save",
+        description: "Please upload and parse a document first.",
+        variant: "destructive"
+      });
+      return;
+    }
+
+    setProcessing(prev => ({ ...prev, isSaving: true }));
+
+    try {
+      const response = await fetch('/api/save-md', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          markdown: document.markdown,
+          filename: document.file?.name || 'document'
+        })
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || 'Failed to save to Google Drive');
+      }
+
+      const result: SaveMdResponse = await response.json();
+      
+      setDocument(prev => ({
+        ...prev,
+        driveInfo: {
+          fileId: result.driveFileId,
+          webViewLink: result.driveWebViewLink
+        }
+      }));
+
+      toast({
+        title: "Saved to Google Drive",
+        description: "Document has been successfully backed up to your Google Drive."
+      });
+
+    } catch (error) {
+      console.error('Save error:', error);
+      toast({
+        title: "Save failed",
+        description: error instanceof Error ? error.message : 'An unexpected error occurred',
+        variant: "destructive"
+      });
+    } finally {
+      setProcessing(prev => ({ ...prev, isSaving: false }));
+    }
+  };
+
+  // Extract metadata
+  const handleExtractMetadata = async () => {
+    if (!document.markdown) {
+      toast({
+        title: "No content to analyze",
+        description: "Please upload and parse a document first.",
+        variant: "destructive"
+      });
+      return;
+    }
+
+    setProcessing(prev => ({ ...prev, isExtracting: true }));
+
+    try {
+      const response = await fetch('/api/extract-metadata', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          markdown: document.markdown
+        })
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || 'Failed to extract metadata');
+      }
+
+      const result: ExtractMetadataResponse = await response.json();
+      
+      if (result.success && result.metadata) {
+        setDocument(prev => ({
+          ...prev,
+          metadata: result.metadata
+        }));
+
+        toast({
+          title: "Metadata extracted",
+          description: "AI has successfully analyzed the document and extracted metadata."
+        });
+
+        setActiveTab('metadata');
+      } else {
+        throw new Error(result.errors?.join(', ') || 'Failed to extract metadata');
+      }
+
+    } catch (error) {
+      console.error('Metadata extraction error:', error);
+      toast({
+        title: "Metadata extraction failed",
+        description: error instanceof Error ? error.message : 'An unexpected error occurred',
+        variant: "destructive"
+      });
+    } finally {
+      setProcessing(prev => ({ ...prev, isExtracting: false }));
+    }
+  };
+
+  // Save edited metadata
+  const handleSaveMetadata = (metadata: Metadata) => {
+    setDocument(prev => ({
+      ...prev,
+      metadata
+    }));
+    setIsEditingMetadata(false);
+    
+    toast({
+      title: "Metadata updated",
+      description: "Document metadata has been successfully updated."
+    });
+  };
+
+  const getDriveStatus = () => {
+    if (processing.isSaving) return 'saving';
+    if (document.driveInfo) return 'saved';
+    return 'idle';
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="space-y-2">
+        <h1 className="text-3xl font-bold tracking-tight">Document Manager</h1>
+        <p className="text-muted-foreground">
+          Upload PDF documents, extract content with AI, and manage metadata with Google Drive backup.
+        </p>
+      </div>
+
+      {/* Upload Section */}
+      {!document.markdown && (
+        <UploadBox 
+          onFileSelect={handleFileSelect}
+          isLoading={processing.isUploading || processing.isParsing}
+        />
+      )}
+
+      {/* Main Content */}
+      {document.markdown && (
+        <div className="space-y-6">
+          {/* Document Info Card */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <FileText className="h-5 w-5" />
+                {document.file?.name || 'Document'}
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="flex flex-wrap gap-4 text-sm">
+                <div className="flex items-center gap-2">
+                  <span className="text-muted-foreground">Size:</span>
+                  <span>{((document.file?.size || 0) / 1024 / 1024).toFixed(2)} MB</span>
+                </div>
+                {document.parseStats && (
+                  <>
+                    <div className="flex items-center gap-2">
+                      <span className="text-muted-foreground">Tokens:</span>
+                      <span>{document.parseStats.tokens.toLocaleString()}</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-muted-foreground">Cost:</span>
+                      <span>${document.parseStats.costEstimate.toFixed(4)}</span>
+                    </div>
+                  </>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Action Buttons */}
+          <div className="flex flex-wrap gap-3">
+            <Button
+              onClick={() => {
+                setDocument({
+                  file: null,
+                  base64: '',
+                  markdown: '',
+                  metadata: null,
+                  parseStats: null,
+                  driveInfo: null
+                });
+                setActiveTab('preview');
+              }}
+              variant="outline"
+              className="flex items-center gap-2"
+            >
+              <Upload className="h-4 w-4" />
+              Upload New Document
+            </Button>
+
+            <Button
+              onClick={handleSaveToGoogleDrive}
+              disabled={processing.isSaving || !!document.driveInfo}
+              variant="outline"
+              className="flex items-center gap-2"
+            >
+              {processing.isSaving ? (
+                <Clock className="h-4 w-4 animate-pulse" />
+              ) : document.driveInfo ? (
+                <CheckCircle className="h-4 w-4" />
+              ) : (
+                <Download className="h-4 w-4" />
+              )}
+              {processing.isSaving ? 'Saving...' : document.driveInfo ? 'Saved' : 'Save to Drive'}
+            </Button>
+
+            <Button
+              onClick={handleExtractMetadata}
+              disabled={processing.isExtracting || !!document.metadata}
+              className="flex items-center gap-2"
+            >
+              {processing.isExtracting ? (
+                <Clock className="h-4 w-4 animate-pulse" />
+              ) : document.metadata ? (
+                <CheckCircle className="h-4 w-4" />
+              ) : (
+                <Bot className="h-4 w-4" />
+              )}
+              {processing.isExtracting ? 'Extracting...' : document.metadata ? 'Extracted' : 'Extract Metadata'}
+            </Button>
+          </div>
+
+          {/* Tabs */}
+          <TabsComponent value={activeTab} onValueChange={setActiveTab}>
+            <TabsListComponent>
+              <TabsTriggerComponent
+                value="preview"
+                active={activeTab === 'preview'}
+                onClick={() => setActiveTab('preview')}
+              >
+                <FileText className="h-4 w-4 mr-2" />
+                Preview
+              </TabsTriggerComponent>
+              <TabsTriggerComponent
+                value="metadata"
+                active={activeTab === 'metadata'}
+                onClick={() => setActiveTab('metadata')}
+              >
+                <Database className="h-4 w-4 mr-2" />
+                Metadata
+                {document.metadata && (
+                  <CheckCircle className="h-3 w-3 ml-1 text-green-600" />
+                )}
+              </TabsTriggerComponent>
+              <TabsTriggerComponent
+                value="activity"
+                active={activeTab === 'activity'}
+                onClick={() => setActiveTab('activity')}
+              >
+                <Activity className="h-4 w-4 mr-2" />
+                Activity
+              </TabsTriggerComponent>
+            </TabsListComponent>
+
+            <TabsContentComponent value="preview" activeValue={activeTab}>
+              <MarkdownPreview 
+                markdown={document.markdown}
+                title={document.metadata?.title || document.file?.name}
+                filename={document.file?.name?.replace('.pdf', '')}
+              />
+            </TabsContentComponent>
+
+            <TabsContentComponent value="metadata" activeValue={activeTab}>
+              <div className="space-y-4">
+                {document.metadata ? (
+                  isEditingMetadata ? (
+                    <MetadataForm
+                      metadata={document.metadata}
+                      onSave={handleSaveMetadata}
+                      onCancel={() => setIsEditingMetadata(false)}
+                    />
+                  ) : (
+                    <MetadataCard
+                      metadata={document.metadata}
+                      onEdit={() => setIsEditingMetadata(true)}
+                      onDownload={() => {
+                        const blob = new Blob([JSON.stringify(document.metadata, null, 2)], { type: 'application/json' });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = `${document.file?.name || 'document'}-metadata.json`;
+                        a.click();
+                        URL.revokeObjectURL(url);
+                      }}
+                    />
+                  )
+                ) : (
+                  <Card>
+                    <CardContent className="text-center py-8">
+                      <Bot className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
+                      <p className="text-lg font-medium mb-2">No metadata extracted</p>
+                      <p className="text-muted-foreground mb-4">
+                        Use AI to analyze your document and extract structured metadata.
+                      </p>
+                      <Button onClick={handleExtractMetadata} disabled={processing.isExtracting}>
+                        {processing.isExtracting ? (
+                          <>
+                            <Clock className="h-4 w-4 mr-2 animate-pulse" />
+                            Extracting...
+                          </>
+                        ) : (
+                          <>
+                            <Bot className="h-4 w-4 mr-2" />
+                            Extract Metadata
+                          </>
+                        )}
+                      </Button>
+                    </CardContent>
+                  </Card>
+                )}
+              </div>
+            </TabsContentComponent>
+
+            <TabsContentComponent value="activity" activeValue={activeTab}>
+              <DriveStatus
+                status={getDriveStatus()}
+                driveFileId={document.driveInfo?.fileId}
+                driveWebViewLink={document.driveInfo?.webViewLink}
+                onSave={handleSaveToGoogleDrive}
+                showSaveButton={!document.driveInfo}
+              />
+            </TabsContentComponent>
+          </TabsComponent>
+        </div>
+      )}
+    </div>
+  );
+}
