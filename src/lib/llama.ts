@@ -171,7 +171,7 @@ export class LlamaClient {
               markdown = resultData;
             } else if (resultData.pages) {
               // Handle paginated response
-              markdown = resultData.pages.map((page: any) => page.md || page.text || '').join('\n\n');
+              markdown = resultData.pages.map((page: { md?: string; text?: string }) => page.md || page.text || '').join('\n\n');
             }
 
             return {

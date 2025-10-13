@@ -1,7 +1,7 @@
 import { google } from 'googleapis';
 
 export class GoogleDriveClient {
-  private drive: any;
+  private drive: ReturnType<typeof google.drive>;
 
   constructor() {
     const clientEmail = process.env.GOOGLE_CLIENT_EMAIL;
@@ -53,9 +53,9 @@ export class GoogleDriveClient {
             console.log(`✅ Parent folder verified: "${folderInfo.data.name}" (attempt ${attempt})`);
             folderAccessible = true;
             break;
-          } catch (folderError: any) {
+          } catch (folderError: unknown) {
             lastError = folderError;
-            console.log(`🔄 Folder access attempt ${attempt} failed: ${folderError.message}`);
+            console.log(`🔄 Folder access attempt ${attempt} failed: ${folderError instanceof Error ? folderError.message : 'Unknown error'}`);
             
             if (attempt < 3) {
               console.log(`⏳ Waiting 2 seconds before retry...`);
@@ -78,11 +78,11 @@ Possible solutions:
 3. Check that the folder ID in GOOGLE_DRIVE_PARENT_FOLDER_ID is correct: ${parentFolderId}
 4. Check the accessible folders list above to verify sharing
 
-Last error: ${lastError?.message}`);
+Last error: ${lastError instanceof Error ? lastError.message : 'Unknown error'}`);
         }
       }
 
-      const fileMetadata: any = {
+      const fileMetadata: { name: string; mimeType: string; parents?: string[] } = {
         name: fileName,
         mimeType: 'text/markdown'
       };
@@ -148,7 +148,7 @@ Last error: ${lastError?.message}`);
     try {
       const parentFolderId = process.env.GOOGLE_DRIVE_PARENT_FOLDER_ID;
 
-      const fileMetadata: any = {
+      const fileMetadata: { name: string; mimeType: string; parents?: string[] } = {
         name: filename,
         mimeType: mimeType
       };
@@ -202,7 +202,7 @@ Last error: ${lastError?.message}`);
     }
   }
 
-  async listAccessibleFolders(): Promise<any[]> {
+  async listAccessibleFolders(): Promise<Array<{ id: string; name: string; parents?: string[]; owners?: unknown[]; shared?: boolean }>> {
     try {
       const response = await this.drive.files.list({
         q: "mimeType='application/vnd.google-apps.folder' and trashed=false",

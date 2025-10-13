@@ -97,7 +97,7 @@ export class QdrantManager {
     options: {
       limit?: number;
       threshold?: number;
-      filters?: Record<string, any>;
+      filters?: Record<string, unknown>;
     } = {}
   ): Promise<QdrantSearchResult[]> {
     if (!this.client) {

@@ -9,7 +9,6 @@ import {
   Search, 
   Filter, 
   Calendar,
-  Tag,
   CheckCircle,
   Clock,
   XCircle,
@@ -143,7 +142,7 @@ export function Sidebar({
             <label className="text-sm font-medium">Status</label>
             <select
               value={filters.status}
-              onChange={(e) => handleFilterChange({ status: e.target.value as any })}
+              onChange={(e) => handleFilterChange({ status: e.target.value as DocumentFilters['status'] })}
               className="w-full h-9 px-3 rounded-md border border-input bg-background text-sm"
             >
               <option value="all">All Statuses</option>
@@ -160,7 +159,7 @@ export function Sidebar({
             <label className="text-sm font-medium">Material Type</label>
             <select
               value={filters.materialType}
-              onChange={(e) => handleFilterChange({ materialType: e.target.value as any })}
+              onChange={(e) => handleFilterChange({ materialType: e.target.value as DocumentFilters['materialType'] })}
               className="w-full h-9 px-3 rounded-md border border-input bg-background text-sm"
             >
               <option value="all">All Types</option>
