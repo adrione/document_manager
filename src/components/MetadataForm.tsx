@@ -40,6 +40,82 @@ const SelectOption = ({ value, children }: { value: string; children: React.Reac
   <option value={value}>{children}</option>
 );
 
+// Tag input component for custom values
+const TagInput = ({
+  value = [],
+  onValueChange,
+  placeholder,
+  disabled,
+  maxTags
+}: {
+  value?: string[];
+  onValueChange: (value: string[]) => void;
+  placeholder?: string;
+  disabled?: boolean;
+  maxTags?: number;
+}) => {
+  const [inputValue, setInputValue] = React.useState('');
+
+  const addTag = (tagValue: string) => {
+    const trimmed = tagValue.trim();
+    if (trimmed && !value.includes(trimmed) && (!maxTags || value.length < maxTags)) {
+      onValueChange([...value, trimmed]);
+      setInputValue('');
+    }
+  };
+
+  const removeTag = (tagToRemove: string) => {
+    onValueChange(value.filter(tag => tag !== tagToRemove));
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      addTag(inputValue);
+    } else if (e.key === 'Backspace' && inputValue === '' && value.length > 0) {
+      removeTag(value[value.length - 1]);
+    }
+  };
+
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap gap-2 min-h-[2.5rem] p-2 border border-input rounded-md">
+        {value.map(tag => (
+          <span
+            key={tag}
+            className="inline-flex items-center gap-1 px-2 py-1 bg-secondary text-secondary-foreground rounded-sm text-xs"
+          >
+            {tag}
+            <button
+              type="button"
+              onClick={() => removeTag(tag)}
+              className="hover:bg-secondary-foreground/20 rounded-full p-0.5"
+              disabled={disabled}
+            >
+              <X className="h-3 w-3" />
+            </button>
+          </span>
+        ))}
+        <input
+          type="text"
+          value={inputValue}
+          onChange={(e) => setInputValue(e.target.value)}
+          onKeyDown={handleKeyDown}
+          onBlur={() => inputValue.trim() && addTag(inputValue)}
+          placeholder={value.length === 0 ? placeholder : ''}
+          disabled={disabled || (maxTags && value.length >= maxTags)}
+          className="flex-1 min-w-[120px] bg-transparent outline-none text-sm"
+        />
+      </div>
+      {maxTags && (
+        <p className="text-xs text-muted-foreground">
+          {value.length}/{maxTags} tags
+        </p>
+      )}
+    </div>
+  );
+};
+
 // Multi-select component
 const MultiSelect = ({
   value = [],
@@ -134,11 +210,14 @@ export function MetadataForm({
     resolver: zodResolver(MetadataSchema),
     defaultValues: {
       material_type: metadata.material_type || 'Other',
+      material_type_custom: metadata.material_type_custom || '',
       document_type: metadata.document_type || 'other',
       title: metadata.title || '',
       year: metadata.year || new Date().getFullYear(),
       relevant_segments: metadata.relevant_segments || [],
+      relevant_segments_custom: metadata.relevant_segments_custom || [],
       topics: metadata.topics || [],
+      topics_custom: metadata.topics_custom || [],
       is_core_reference: metadata.is_core_reference || false
     }
   });
@@ -174,6 +253,8 @@ export function MetadataForm({
     { value: 'metabolism', label: 'Metabolism' },
     { value: 'safety', label: 'Safety' }
   ];
+
+  const materialType = watch('material_type');
 
   const onSubmit = (data: Metadata) => {
     onSave(data);
@@ -267,6 +348,22 @@ export function MetadataForm({
             )}
           </div>
 
+          {/* Custom Material Type - only show when "Other" is selected */}
+          {materialType === 'Other' && (
+            <div className="space-y-2">
+              <Label htmlFor="material_type_custom">Custom Material Type</Label>
+              <Input
+                id="material_type_custom"
+                {...register('material_type_custom')}
+                placeholder="e.g., Whey Protein, Magnesium, etc."
+                disabled={isLoading}
+              />
+              {errors.material_type_custom && (
+                <p className="text-sm text-destructive">{errors.material_type_custom.message}</p>
+              )}
+            </div>
+          )}
+
           {/* Document Type */}
           <div className="space-y-2">
             <Label>Document Type</Label>
@@ -313,6 +410,27 @@ export function MetadataForm({
             )}
           </div>
 
+          {/* Custom Relevant Segments */}
+          <div className="space-y-2">
+            <Label>Additional Segments</Label>
+            <Controller
+              name="relevant_segments_custom"
+              control={control}
+              render={({ field }) => (
+                <TagInput
+                  value={field.value || []}
+                  onValueChange={field.onChange}
+                  placeholder="Add custom population segments (e.g., Teenagers, Seniors 65+)"
+                  disabled={isLoading}
+                  maxTags={10}
+                />
+              )}
+            />
+            {errors.relevant_segments_custom && (
+              <p className="text-sm text-destructive">{errors.relevant_segments_custom.message}</p>
+            )}
+          </div>
+
           {/* Topics */}
           <div className="space-y-2">
             <Label>Topics</Label>
@@ -331,6 +449,27 @@ export function MetadataForm({
             />
             {errors.topics && (
               <p className="text-sm text-destructive">{errors.topics.message}</p>
+            )}
+          </div>
+
+          {/* Custom Topics */}
+          <div className="space-y-2">
+            <Label>Additional Topics</Label>
+            <Controller
+              name="topics_custom"
+              control={control}
+              render={({ field }) => (
+                <TagInput
+                  value={field.value || []}
+                  onValueChange={field.onChange}
+                  placeholder="Add custom health topics (e.g., Sleep Quality, Heart Health, Recovery)"
+                  disabled={isLoading}
+                  maxTags={20}
+                />
+              )}
+            />
+            {errors.topics_custom && (
+              <p className="text-sm text-destructive">{errors.topics_custom.message}</p>
             )}
           </div>
 

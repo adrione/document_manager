@@ -125,9 +125,16 @@ export function MetadataCard({
         <div className="space-y-3">
           <div>
             <h3 className="text-sm font-medium text-muted-foreground mb-2">Material Type</h3>
-            <BadgeComponent variant={getVariantForMaterial(metadata.material_type)}>
-              {metadata.material_type}
-            </BadgeComponent>
+            <div className="flex flex-wrap gap-1.5">
+              <BadgeComponent variant={getVariantForMaterial(metadata.material_type)}>
+                {metadata.material_type}
+              </BadgeComponent>
+              {metadata.material_type_custom && (
+                <BadgeComponent variant="default" className="bg-blue-100 text-blue-800 border-blue-200">
+                  {metadata.material_type_custom}
+                </BadgeComponent>
+              )}
+            </div>
           </div>
           
           <div>
@@ -147,6 +154,11 @@ export function MetadataCard({
                 {segment.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}
               </BadgeComponent>
             ))}
+            {metadata.relevant_segments_custom?.map((segment) => (
+              <BadgeComponent key={`custom-${segment}`} variant="outline" className="bg-green-50 text-green-700 border-green-200">
+                {segment}
+              </BadgeComponent>
+            ))}
           </div>
         </div>
 
@@ -157,6 +169,11 @@ export function MetadataCard({
             {metadata.topics?.map((topic) => (
               <BadgeComponent key={topic} variant="secondary">
                 {topic.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}
+              </BadgeComponent>
+            ))}
+            {metadata.topics_custom?.map((topic) => (
+              <BadgeComponent key={`custom-${topic}`} variant="secondary" className="bg-purple-50 text-purple-700 border-purple-200">
+                {topic}
               </BadgeComponent>
             ))}
           </div>

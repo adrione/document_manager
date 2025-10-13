@@ -3,7 +3,8 @@ import { cn } from "@/lib/utils"
 
 export interface InputProps
   extends React.InputHTMLAttributes<HTMLInputElement> {
-  // Additional props can be added here if needed
+  // Explicit interface to allow for custom extensions in the future
+  variant?: 'default';
 }
 
 const Input = React.forwardRef<HTMLInputElement, InputProps>(

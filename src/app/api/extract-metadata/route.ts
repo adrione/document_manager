@@ -5,18 +5,7 @@ import { ExtractMetadataRequestSchema, ExtractMetadataResponseSchema, MetadataSc
 import { validateApiResponse } from '@/lib/zodUtils';
 import { normalizeValue, normalizeArray } from '@/lib/normalization';
 import { getExistingCustomValues } from '@/lib/dynamic-values';
-import { PrismaClient } from '@prisma/client';
-
-// Use the global prisma instance or create one
-declare global {
-  var __prisma: PrismaClient | undefined;
-}
-
-if (!globalThis.__prisma) {
-  globalThis.__prisma = new PrismaClient();
-}
-
-const prisma = globalThis.__prisma;
+// Note: Prisma client is used indirectly through getExistingCustomValues
 
 export async function POST(request: NextRequest) {
   try {
@@ -86,8 +75,8 @@ export async function POST(request: NextRequest) {
     // Step 4: Normalize custom values (prevent duplicates)
     console.log('🔄 Normalizing custom values...');
     
-    let normalizedExtraction = { ...validatedExtraction };
-    let normalizationReport = {
+    const normalizedExtraction = { ...validatedExtraction };
+    const normalizationReport = {
       materialChanged: false,
       topicsChanged: false,
       segmentsChanged: false
