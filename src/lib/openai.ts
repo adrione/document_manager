@@ -1,6 +1,7 @@
 import OpenAI from 'openai';
 import { Metadata, MetadataSchema } from './schemas';
 import { validateApiResponse } from './zodUtils';
+import { buildExtractionPrompt } from './extraction-prompt';
 
 export class OpenAIClient {
   private client: OpenAI;
@@ -22,34 +23,14 @@ export class OpenAIClient {
     errors?: string[] 
   }> {
     try {
-      const prompt = `You are a scientific document analysis expert. Extract metadata from the following document content and return ONLY a valid JSON object that matches this exact schema:
-
-{
-  "material_type": "Creatine" | "HMB" | "Beta-Alanine" | "Other",
-  "document_type": "study" | "overview" | "guideline" | "news" | "other",
-  "title": "string (1-200 characters)",
-  "year": number (1900-2100),
-  "relevant_segments": ["seniors_55" | "women_30_55" | "knowledge_workers" | "athletes" | "post_menopause"],
-  "topics": ["cognitive" | "muscle" | "bone_health" | "fatigue" | "metabolism" | "safety"],
-  "is_core_reference": boolean
-}
-
-Instructions:
-1. Analyze the document content carefully
-2. Return ONLY valid JSON, no additional text or explanation
-3. If uncertain about a field, make the best reasonable inference
-4. For year, extract from the publication date or references
-5. For title, use the main document title or create a descriptive one
-6. For relevant_segments, include all applicable population groups
-7. For topics, include all relevant health areas discussed
-8. For is_core_reference, determine if this is a comprehensive/authoritative source
-
-Document content to analyze:
-
-${markdown.slice(0, 8000)} ${markdown.length > 8000 ? '... (truncated)' : ''}`;
+      // Build dynamic prompt with existing values
+      const prompt = await buildExtractionPrompt(markdown, {
+        includeExamples: true,
+        verbose: false
+      });
 
       const response = await this.client.chat.completions.create({
-        model: 'gpt-4',
+        model: 'gpt-5-mini',
         messages: [
           {
             role: 'system',
@@ -60,8 +41,8 @@ ${markdown.slice(0, 8000)} ${markdown.length > 8000 ? '... (truncated)' : ''}`;
             content: prompt
           }
         ],
-        temperature: 0.1,
-        max_tokens: 500
+        temperature: 1.0,
+        max_completion_tokens: 10000
       });
 
       const content = response.choices[0]?.message?.content?.trim();

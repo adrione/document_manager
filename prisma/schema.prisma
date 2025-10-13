@@ -70,7 +70,7 @@ model Document {
   driveFileId       String?
   driveWebViewLink  String?
   
-  // Metadata
+  // Metadata - Fixed enum values
   materialType      String?
   documentType      String?
   title             String?
@@ -78,6 +78,11 @@ model Document {
   relevantSegments  String?     // JSON array as string
   topics            String?     // JSON array as string
   isCoreReference   Boolean     @default(false)
+  
+  // Metadata - Dynamic custom values
+  materialTypeCustom        String?     // Custom material when materialType = "Other"
+  topicsCustom              String?     // JSON array of custom topics
+  relevantSegmentsCustom    String?     // JSON array of custom segments
   
   // Processing status
   status            String      @default("UPLOADED") // UPLOADED, PARSING, PARSED, SAVED_TO_DRIVE, METADATA_EXTRACTED, ERROR
