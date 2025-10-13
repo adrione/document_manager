@@ -22,7 +22,7 @@ import {
   Bot
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import type { Metadata, ParseResponse, SaveMdResponse, ExtractMetadataResponse } from '@/lib/schemas';
+import type { Metadata, ParseResponse, ParseAsyncResponse, JobStatusResponse, SaveMdResponse, ExtractMetadataResponse } from '@/lib/schemas';
 
 // Create simple Tabs components
 const TabsComponent = ({ value, onValueChange, children, className }: {
@@ -93,6 +93,8 @@ interface DocumentData {
     fileId: string;
     webViewLink: string;
   } | null;
+  jobId: string | null;
+  jobStatus: 'PENDING' | 'SUCCESS' | 'ERROR' | null;
 }
 
 export default function HomePage() {
@@ -113,8 +115,99 @@ export default function HomePage() {
     markdown: '',
     metadata: null,
     parseStats: null,
-    driveInfo: null
+    driveInfo: null,
+    jobId: null,
+    jobStatus: null
   });
+
+  // Job status polling
+  const pollJobStatus = async (jobId: string) => {
+    const maxAttempts = 30; // 5 minutes max (10 seconds interval)
+    let attempts = 0;
+
+    const poll = async (): Promise<void> => {
+      if (attempts >= maxAttempts) {
+        setProcessing(prev => ({ ...prev, isParsing: false }));
+        toast({
+          title: "Processing timeout",
+          description: "Document processing is taking longer than expected. Please try again.",
+          variant: "destructive"
+        });
+        return;
+      }
+
+      try {
+        const response = await fetch(`/api/job-status/${jobId}`);
+        
+        if (!response.ok) {
+          throw new Error('Failed to check job status');
+        }
+
+        const result: JobStatusResponse = await response.json();
+        
+        setDocument(prev => ({
+          ...prev,
+          jobStatus: result.status
+        }));
+
+        if (result.status === 'SUCCESS' && result.markdown) {
+          // Job completed successfully
+          setDocument(prev => ({
+            ...prev,
+            markdown: result.markdown!,
+            parseStats: {
+              tokens: result.tokens || 0,
+              costEstimate: result.costEstimate || 0
+            },
+            jobStatus: 'SUCCESS'
+          }));
+
+          setProcessing(prev => ({ ...prev, isParsing: false }));
+          
+          toast({
+            title: "Document parsed successfully",
+            description: `Processed ${result.tokens || 0} tokens. Ready for metadata extraction.`
+          });
+
+          setActiveTab('preview');
+          return;
+        }
+
+        if (result.status === 'ERROR') {
+          // Job failed
+          setProcessing(prev => ({ ...prev, isParsing: false }));
+          
+          toast({
+            title: "Parsing failed",
+            description: result.error || 'Document processing failed',
+            variant: "destructive"
+          });
+          return;
+        }
+
+        // Still pending, continue polling
+        attempts++;
+        setTimeout(poll, 10000); // Poll every 10 seconds
+
+      } catch (error) {
+        console.error('Job status polling error:', error);
+        attempts++;
+        if (attempts < maxAttempts) {
+          setTimeout(poll, 10000);
+        } else {
+          setProcessing(prev => ({ ...prev, isParsing: false }));
+          toast({
+            title: "Status check failed",
+            description: "Unable to check processing status. Please try again.",
+            variant: "destructive"
+          });
+        }
+      }
+    };
+
+    // Start polling after 5 seconds
+    setTimeout(poll, 5000);
+  };
 
   // File upload and parsing
   const handleFileSelect = async (file: File, base64: string) => {
@@ -125,7 +218,9 @@ export default function HomePage() {
       markdown: '',
       metadata: null,
       parseStats: null,
-      driveInfo: null
+      driveInfo: null,
+      jobId: null,
+      jobStatus: null
     });
 
     try {
@@ -153,23 +248,43 @@ export default function HomePage() {
         throw new Error(errorMessage);
       }
 
-      const result: ParseResponse = await response.json();
+      const result: ParseResponse | ParseAsyncResponse = await response.json();
       
-      setDocument(prev => ({
-        ...prev,
-        markdown: result.markdown,
-        parseStats: {
-          tokens: result.tokens,
-          costEstimate: result.costEstimate
-        }
-      }));
+      // Check if this is an async response
+      if ('jobId' in result) {
+        // Async processing
+        setDocument(prev => ({
+          ...prev,
+          jobId: result.jobId,
+          jobStatus: result.status
+        }));
 
-      toast({
-        title: "Document parsed successfully",
-        description: `Processed ${result.tokens} tokens. Ready for metadata extraction.`
-      });
+        toast({
+          title: "Document uploaded",
+          description: "Your document is being processed. Please wait..."
+        });
 
-      setActiveTab('preview');
+        // Start polling for job completion
+        pollJobStatus(result.jobId);
+      } else {
+        // Immediate processing (fallback)
+        setDocument(prev => ({
+          ...prev,
+          markdown: result.markdown,
+          parseStats: {
+            tokens: result.tokens,
+            costEstimate: result.costEstimate
+          }
+        }));
+
+        toast({
+          title: "Document parsed successfully",
+          description: `Processed ${result.tokens} tokens. Ready for metadata extraction.`
+        });
+
+        setActiveTab('preview');
+        setProcessing(prev => ({ ...prev, isParsing: false }));
+      }
 
     } catch (error) {
       console.error('Parse error:', error);
@@ -327,10 +442,29 @@ export default function HomePage() {
 
       {/* Upload Section */}
       {!document.markdown && (
-        <UploadBox 
-          onFileSelect={handleFileSelect}
-          isLoading={processing.isUploading || processing.isParsing}
-        />
+        <div className="space-y-4">
+          <UploadBox 
+            onFileSelect={handleFileSelect}
+            isLoading={processing.isUploading || processing.isParsing}
+          />
+          
+          {/* Job Status Display */}
+          {document.jobId && processing.isParsing && (
+            <Card>
+              <CardContent className="p-4">
+                <div className="flex items-center gap-3">
+                  <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary" />
+                  <div>
+                    <p className="font-medium">Processing document...</p>
+                    <p className="text-sm text-muted-foreground">
+                      Job ID: {document.jobId} • Status: {document.jobStatus || 'PENDING'}
+                    </p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+        </div>
       )}
 
       {/* Main Content */}
@@ -376,7 +510,9 @@ export default function HomePage() {
                   markdown: '',
                   metadata: null,
                   parseStats: null,
-                  driveInfo: null
+                  driveInfo: null,
+                  jobId: null,
+                  jobStatus: null
                 });
                 setActiveTab('preview');
               }}

@@ -66,6 +66,11 @@ export class LlamaClient {
       formData.append('parsing_instruction', parsing_instruction);
       formData.append('parse_mode', 'parse_document_with_agent');
       formData.append('output_type', 'markdown');
+      
+      // Add webhook URL if provided for async processing
+      if (webhook_url) {
+        formData.append('webhook_url', webhook_url);
+      }
 
       const response = await fetch(`${this.baseUrl}/api/v1/parsing/upload`, {
         method: 'POST',
@@ -82,8 +87,15 @@ export class LlamaClient {
 
       const result = await response.json();
 
-      // Extract markdown from the response
-      // The actual response format may vary, so we'll handle common formats
+      // Check if this is an async response (has id and status, regardless of webhook)
+      if (result.id && result.status) {
+        return {
+          id: result.id,
+          status: result.status
+        } as LlamaParseAsyncResponse;
+      }
+
+      // Handle immediate (sync) response
       let markdown = '';
       let tokens = 0;
       let costEstimate = 0;
@@ -111,11 +123,85 @@ export class LlamaClient {
         markdown,
         tokens,
         costEstimate
-      };
+      } as LlamaParseResponse;
 
     } catch (error) {
       console.error('LlamaParse error:', error);
       throw new Error(`Failed to parse document: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    }
+  }
+
+  async getJobStatus(jobId: string): Promise<LlamaJobStatusResponse> {
+    try {
+      // First check the job status
+      const statusResponse = await fetch(`${this.baseUrl}/api/v1/parsing/job/${jobId}`, {
+        headers: {
+          'Authorization': `Bearer ${this.apiKey}`
+        }
+      });
+
+      if (!statusResponse.ok) {
+        const errorText = await statusResponse.text();
+        throw new Error(`Llama Cloud API error: ${statusResponse.status} - ${errorText}`);
+      }
+
+      const statusResult = await statusResponse.json();
+      console.log(`Job status for ${jobId}:`, statusResult);
+
+      if (statusResult.status === 'SUCCESS') {
+        // If job is complete, get the results
+        try {
+          const resultResponse = await fetch(`${this.baseUrl}/api/v1/parsing/job/${jobId}/result/markdown`, {
+            headers: {
+              'Authorization': `Bearer ${this.apiKey}`
+            }
+          });
+
+          if (resultResponse.ok) {
+            const resultData = await resultResponse.json();
+            console.log(`Job results for ${jobId}:`, Object.keys(resultData));
+            
+            // Extract markdown content
+            let markdown = '';
+            if (resultData.markdown) {
+              markdown = resultData.markdown;
+            } else if (resultData.text) {
+              markdown = resultData.text;
+            } else if (typeof resultData === 'string') {
+              markdown = resultData;
+            } else if (resultData.pages) {
+              // Handle paginated response
+              markdown = resultData.pages.map((page: any) => page.md || page.text || '').join('\n\n');
+            }
+
+            return {
+              id: statusResult.id,
+              status: 'SUCCESS',
+              markdown,
+              tokens: resultData.usage?.total_tokens || Math.ceil(markdown.length / 4),
+              costEstimate: resultData.usage?.cost || 0,
+              error: undefined
+            };
+          } else {
+            console.log('Could not fetch results, using status endpoint only');
+          }
+        } catch (resultError) {
+          console.log('Error fetching results:', resultError);
+        }
+      }
+
+      return {
+        id: statusResult.id,
+        status: statusResult.status,
+        markdown: undefined,
+        tokens: 0,
+        costEstimate: 0,
+        error: statusResult.error
+      };
+
+    } catch (error) {
+      console.error('LlamaParse job status error:', error);
+      throw new Error(`Failed to get job status: ${error instanceof Error ? error.message : 'Unknown error'}`);
     }
   }
 

@@ -71,6 +71,21 @@ export const ParseResponseSchema = z.object({
   costEstimate: z.number()
 });
 
+export const ParseAsyncResponseSchema = z.object({
+  jobId: z.string(),
+  status: z.enum(['PENDING', 'SUCCESS', 'ERROR']),
+  message: z.string().optional()
+});
+
+export const JobStatusResponseSchema = z.object({
+  id: z.string(),
+  status: z.enum(['PENDING', 'SUCCESS', 'ERROR']),
+  markdown: z.string().optional(),
+  tokens: z.number().int().min(0).optional(),
+  costEstimate: z.number().min(0).optional(),
+  error: z.string().optional()
+});
+
 export const SaveMdRequestSchema = z.object({
   markdown: z.string(),
   filename: z.string().optional()
@@ -110,6 +125,8 @@ export const UserSchema = z.object({
 
 export type ParseRequest = z.infer<typeof ParseRequestSchema>;
 export type ParseResponse = z.infer<typeof ParseResponseSchema>;
+export type ParseAsyncResponse = z.infer<typeof ParseAsyncResponseSchema>;
+export type JobStatusResponse = z.infer<typeof JobStatusResponseSchema>;
 export type SaveMdRequest = z.infer<typeof SaveMdRequestSchema>;
 export type SaveMdResponse = z.infer<typeof SaveMdResponseSchema>;
 export type ExtractMetadataRequest = z.infer<typeof ExtractMetadataRequestSchema>;

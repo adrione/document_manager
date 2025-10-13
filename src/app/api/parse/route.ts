@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
 import { getLlamaClient } from '@/lib/llama';
-import { ParseRequestSchema, ParseResponseSchema } from '@/lib/schemas';
+import { ParseRequestSchema, ParseResponseSchema, ParseAsyncResponseSchema } from '@/lib/schemas';
 import { validateApiResponse } from '@/lib/zodUtils';
 
 export async function POST(request: NextRequest) {
@@ -36,15 +36,72 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Build webhook URL for async processing (only for production)
+    const protocol = request.headers.get('x-forwarded-proto') || 'https';
+    const host = request.headers.get('host');
+    const isLocalhost = host?.includes('localhost') || host?.includes('127.0.0.1');
+    
+    // Only use webhooks in production with public URLs
+    const webhookUrl = !isLocalhost && process.env.NODE_ENV === 'production' 
+      ? `${protocol}://${host}/api/webhook/llamacloud` 
+      : undefined;
+    
     // Initialize Llama client and parse document
     const llamaClient = getLlamaClient();
-    const result = await llamaClient.parseDocument({
-      file,
-      filename,
-      context7
-    });
+    
+    let result;
+    
+    try {
+      result = await llamaClient.parseDocument({
+        file,
+        filename,
+        context7,
+        webhook_url: webhookUrl
+      });
+    } catch (error) {
+      // If webhook URL validation fails, retry without webhook
+      if (error instanceof Error && 
+          error.message.includes('webhook_url') && 
+          error.message.includes('non-public URL')) {
+        
+        console.log('Webhook URL rejected, falling back to polling mode');
+        
+        try {
+          result = await llamaClient.parseDocument({
+            file,
+            filename,
+            context7,
+            webhook_url: undefined // No webhook
+          });
+        } catch (retryError) {
+          throw retryError; // Re-throw the original error if retry also fails
+        }
+      } else {
+        throw error; // Re-throw if not a webhook URL error
+      }
+    }
 
-    // Validate response
+    // Check if this is an async response (contains id and status)
+    if ('id' in result && 'status' in result) {
+      // This is an async response
+      const asyncValidation = validateApiResponse(ParseAsyncResponseSchema, {
+        jobId: result.id,
+        status: result.status,
+        message: 'Document uploaded for processing. Please wait for completion.'
+      });
+      
+      if ('error' in asyncValidation) {
+        console.error('Invalid async LlamaParse response:', result);
+        return NextResponse.json(
+          { error: 'Invalid response from parser service' },
+          { status: 500 }
+        );
+      }
+
+      return NextResponse.json(asyncValidation.data);
+    }
+
+    // This is a sync response - validate as ParseResponse
     const responseValidation = validateApiResponse(ParseResponseSchema, result);
     if ('error' in responseValidation) {
       console.error('Invalid LlamaParse response:', result);
