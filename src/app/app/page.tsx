@@ -109,7 +109,7 @@ export default function HomePage() {
     isExtracting: false
   });
 
-  const [document, setDocument] = useState<DocumentData>({
+  const [currentDocument, setCurrentDocument] = useState<DocumentData>({
     file: null,
     base64: '',
     markdown: '',
@@ -145,14 +145,14 @@ export default function HomePage() {
 
         const result: JobStatusResponse = await response.json();
         
-        setDocument(prev => ({
+        setCurrentDocument(prev => ({
           ...prev,
           jobStatus: result.status
         }));
 
         if (result.status === 'SUCCESS' && result.markdown) {
           // Job completed successfully
-          setDocument(prev => ({
+          setCurrentDocument(prev => ({
             ...prev,
             markdown: result.markdown!,
             parseStats: {
@@ -212,7 +212,7 @@ export default function HomePage() {
   // File upload and parsing
   const handleFileSelect = async (file: File, base64: string) => {
     setProcessing(prev => ({ ...prev, isUploading: true, isParsing: true }));
-    setDocument({
+    setCurrentDocument({
       file,
       base64,
       markdown: '',
@@ -253,7 +253,7 @@ export default function HomePage() {
       // Check if this is an async response
       if ('jobId' in result) {
         // Async processing
-        setDocument(prev => ({
+        setCurrentDocument(prev => ({
           ...prev,
           jobId: result.jobId,
           jobStatus: result.status
@@ -268,7 +268,7 @@ export default function HomePage() {
         pollJobStatus(result.jobId);
       } else {
         // Immediate processing (fallback)
-        setDocument(prev => ({
+        setCurrentDocument(prev => ({
           ...prev,
           markdown: result.markdown,
           parseStats: {
@@ -300,7 +300,7 @@ export default function HomePage() {
 
   // Save to Google Drive
   const handleSaveToGoogleDrive = async () => {
-    if (!document.markdown) {
+    if (!currentDocument.markdown) {
       toast({
         title: "No content to save",
         description: "Please upload and parse a document first.",
@@ -316,8 +316,8 @@ export default function HomePage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          markdown: document.markdown,
-          filename: document.file?.name || 'document'
+          markdown: currentDocument.markdown,
+          filename: currentDocument.file?.name || 'document'
         })
       });
 
@@ -328,7 +328,7 @@ export default function HomePage() {
 
       const result: SaveMdResponse = await response.json();
       
-      setDocument(prev => ({
+      setCurrentDocument(prev => ({
         ...prev,
         driveInfo: {
           fileId: result.driveFileId,
@@ -355,7 +355,7 @@ export default function HomePage() {
 
   // Extract metadata
   const handleExtractMetadata = async () => {
-    if (!document.markdown) {
+    if (!currentDocument.markdown) {
       toast({
         title: "No content to analyze",
         description: "Please upload and parse a document first.",
@@ -371,7 +371,7 @@ export default function HomePage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          markdown: document.markdown
+          markdown: currentDocument.markdown
         })
       });
 
@@ -383,7 +383,7 @@ export default function HomePage() {
       const result: ExtractMetadataResponse = await response.json();
       
       if (result.success && result.metadata) {
-        setDocument(prev => ({
+        setCurrentDocument(prev => ({
           ...prev,
           metadata: result.metadata
         }));
@@ -412,7 +412,7 @@ export default function HomePage() {
 
   // Save edited metadata
   const handleSaveMetadata = (metadata: Metadata) => {
-    setDocument(prev => ({
+    setCurrentDocument(prev => ({
       ...prev,
       metadata
     }));
@@ -426,7 +426,7 @@ export default function HomePage() {
 
   const getDriveStatus = () => {
     if (processing.isSaving) return 'saving';
-    if (document.driveInfo) return 'saved';
+    if (currentDocument.driveInfo) return 'saved';
     return 'idle';
   };
 
@@ -441,7 +441,7 @@ export default function HomePage() {
       </div>
 
       {/* Upload Section */}
-      {!document.markdown && (
+      {!currentDocument.markdown && (
         <div className="space-y-4">
           <UploadBox 
             onFileSelect={handleFileSelect}
@@ -449,7 +449,7 @@ export default function HomePage() {
           />
           
           {/* Job Status Display */}
-          {document.jobId && processing.isParsing && (
+          {currentDocument.jobId && processing.isParsing && (
             <Card>
               <CardContent className="p-4">
                 <div className="flex items-center gap-3">
@@ -457,7 +457,7 @@ export default function HomePage() {
                   <div>
                     <p className="font-medium">Processing document...</p>
                     <p className="text-sm text-muted-foreground">
-                      Job ID: {document.jobId} • Status: {document.jobStatus || 'PENDING'}
+                      Job ID: {currentDocument.jobId} • Status: {currentDocument.jobStatus || 'PENDING'}
                     </p>
                   </div>
                 </div>
@@ -468,31 +468,31 @@ export default function HomePage() {
       )}
 
       {/* Main Content */}
-      {document.markdown && (
+      {currentDocument.markdown && (
         <div className="space-y-6">
           {/* Document Info Card */}
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <FileText className="h-5 w-5" />
-                {document.file?.name || 'Document'}
+                {currentDocument.file?.name || 'Document'}
               </CardTitle>
             </CardHeader>
             <CardContent>
               <div className="flex flex-wrap gap-4 text-sm">
                 <div className="flex items-center gap-2">
                   <span className="text-muted-foreground">Size:</span>
-                  <span>{((document.file?.size || 0) / 1024 / 1024).toFixed(2)} MB</span>
+                  <span>{((currentDocument.file?.size || 0) / 1024 / 1024).toFixed(2)} MB</span>
                 </div>
-                {document.parseStats && (
+                {currentDocument.parseStats && (
                   <>
                     <div className="flex items-center gap-2">
                       <span className="text-muted-foreground">Tokens:</span>
-                      <span>{document.parseStats.tokens.toLocaleString()}</span>
+                      <span>{currentDocument.parseStats.tokens.toLocaleString()}</span>
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="text-muted-foreground">Cost:</span>
-                      <span>${document.parseStats.costEstimate.toFixed(4)}</span>
+                      <span>${currentDocument.parseStats.costEstimate.toFixed(4)}</span>
                     </div>
                   </>
                 )}
@@ -504,7 +504,7 @@ export default function HomePage() {
           <div className="flex flex-wrap gap-3">
             <Button
               onClick={() => {
-                setDocument({
+                setCurrentDocument({
                   file: null,
                   base64: '',
                   markdown: '',
@@ -525,33 +525,33 @@ export default function HomePage() {
 
             <Button
               onClick={handleSaveToGoogleDrive}
-              disabled={processing.isSaving || !!document.driveInfo}
+              disabled={processing.isSaving || !!currentDocument.driveInfo}
               variant="outline"
               className="flex items-center gap-2"
             >
               {processing.isSaving ? (
                 <Clock className="h-4 w-4 animate-pulse" />
-              ) : document.driveInfo ? (
+              ) : currentDocument.driveInfo ? (
                 <CheckCircle className="h-4 w-4" />
               ) : (
                 <Download className="h-4 w-4" />
               )}
-              {processing.isSaving ? 'Saving...' : document.driveInfo ? 'Saved' : 'Save to Drive'}
+              {processing.isSaving ? 'Saving...' : currentDocument.driveInfo ? 'Saved' : 'Save to Drive'}
             </Button>
 
             <Button
               onClick={handleExtractMetadata}
-              disabled={processing.isExtracting || !!document.metadata}
+              disabled={processing.isExtracting || !!currentDocument.metadata}
               className="flex items-center gap-2"
             >
               {processing.isExtracting ? (
                 <Clock className="h-4 w-4 animate-pulse" />
-              ) : document.metadata ? (
+              ) : currentDocument.metadata ? (
                 <CheckCircle className="h-4 w-4" />
               ) : (
                 <Bot className="h-4 w-4" />
               )}
-              {processing.isExtracting ? 'Extracting...' : document.metadata ? 'Extracted' : 'Extract Metadata'}
+              {processing.isExtracting ? 'Extracting...' : currentDocument.metadata ? 'Extracted' : 'Extract Metadata'}
             </Button>
           </div>
 
@@ -573,7 +573,7 @@ export default function HomePage() {
               >
                 <Database className="h-4 w-4 mr-2" />
                 Metadata
-                {document.metadata && (
+                {currentDocument.metadata && (
                   <CheckCircle className="h-3 w-3 ml-1 text-green-600" />
                 )}
               </TabsTriggerComponent>
@@ -589,31 +589,31 @@ export default function HomePage() {
 
             <TabsContentComponent value="preview" activeValue={activeTab}>
               <MarkdownPreview 
-                markdown={document.markdown}
-                title={document.metadata?.title || document.file?.name}
-                filename={document.file?.name?.replace('.pdf', '')}
+                markdown={currentDocument.markdown}
+                title={currentDocument.metadata?.title || currentDocument.file?.name}
+                filename={currentDocument.file?.name?.replace('.pdf', '')}
               />
             </TabsContentComponent>
 
             <TabsContentComponent value="metadata" activeValue={activeTab}>
               <div className="space-y-4">
-                {document.metadata ? (
+                {currentDocument.metadata ? (
                   isEditingMetadata ? (
                     <MetadataForm
-                      metadata={document.metadata}
+                      metadata={currentDocument.metadata}
                       onSave={handleSaveMetadata}
                       onCancel={() => setIsEditingMetadata(false)}
                     />
                   ) : (
                     <MetadataCard
-                      metadata={document.metadata}
+                      metadata={currentDocument.metadata}
                       onEdit={() => setIsEditingMetadata(true)}
                       onDownload={() => {
-                        const blob = new Blob([JSON.stringify(document.metadata, null, 2)], { type: 'application/json' });
+                        const blob = new Blob([JSON.stringify(currentDocument.metadata, null, 2)], { type: 'application/json' });
                         const url = URL.createObjectURL(blob);
                         const a = document.createElement('a');
                         a.href = url;
-                        a.download = `${document.file?.name || 'document'}-metadata.json`;
+                        a.download = `${currentDocument.file?.name || 'document'}-metadata.json`;
                         a.click();
                         URL.revokeObjectURL(url);
                       }}
@@ -649,10 +649,10 @@ export default function HomePage() {
             <TabsContentComponent value="activity" activeValue={activeTab}>
               <DriveStatus
                 status={getDriveStatus()}
-                driveFileId={document.driveInfo?.fileId}
-                driveWebViewLink={document.driveInfo?.webViewLink}
+                driveFileId={currentDocument.driveInfo?.fileId}
+                driveWebViewLink={currentDocument.driveInfo?.webViewLink}
                 onSave={handleSaveToGoogleDrive}
-                showSaveButton={!document.driveInfo}
+                showSaveButton={!currentDocument.driveInfo}
               />
             </TabsContentComponent>
           </TabsComponent>

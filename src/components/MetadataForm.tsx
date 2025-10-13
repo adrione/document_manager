@@ -103,7 +103,7 @@ const TagInput = ({
           onKeyDown={handleKeyDown}
           onBlur={() => inputValue.trim() && addTag(inputValue)}
           placeholder={value.length === 0 ? placeholder : ''}
-          disabled={disabled || (maxTags && value.length >= maxTags)}
+          disabled={disabled || Boolean(maxTags && value.length >= maxTags)}
           className="flex-1 min-w-[120px] bg-transparent outline-none text-sm"
         />
       </div>

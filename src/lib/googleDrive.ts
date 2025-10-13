@@ -42,7 +42,7 @@ export class GoogleDriveClient {
         
         // Try to verify folder access with retry logic
         let folderAccessible = false;
-        let lastError = null;
+        let lastError: unknown = null;
         
         for (let attempt = 1; attempt <= 3; attempt++) {
           try {
@@ -65,7 +65,7 @@ export class GoogleDriveClient {
         }
         
         if (!folderAccessible) {
-          console.error(`❌ Parent folder not accessible after 3 attempts: ${lastError?.message}`);
+          console.error(`❌ Parent folder not accessible after 3 attempts: ${lastError instanceof Error ? lastError.message : 'Unknown error'}`);
           
           // Show what folders the service account CAN access
           await this.logAccessibleFolders();
@@ -98,7 +98,7 @@ Last error: ${lastError instanceof Error ? lastError.message : 'Unknown error'}`
       };
 
       const response = await this.drive.files.create({
-        resource: fileMetadata,
+        requestBody: fileMetadata,
         media: media,
         fields: 'id,webViewLink,name'
       });
@@ -106,13 +106,21 @@ Last error: ${lastError instanceof Error ? lastError.message : 'Unknown error'}`
       const fileId = response.data.id;
       const webViewLink = response.data.webViewLink;
 
+      if (!fileId) {
+        throw new Error('File ID not returned from Drive API');
+      }
+
+      if (!webViewLink) {
+        throw new Error('WebView link not returned from Drive API');
+      }
+
       console.log(`✅ File created successfully: ${response.data.name} (ID: ${fileId})`);
 
       // Make the file publicly readable (optional)
       try {
         await this.drive.permissions.create({
           fileId: fileId,
-          resource: {
+          requestBody: {
             role: 'reader',
             type: 'anyone'
           }
@@ -163,10 +171,18 @@ Last error: ${lastError instanceof Error ? lastError.message : 'Unknown error'}`
       };
 
       const response = await this.drive.files.create({
-        resource: fileMetadata,
+        requestBody: fileMetadata,
         media: media,
         fields: 'id,webViewLink,name'
       });
+
+      if (!response.data.id) {
+        throw new Error('File ID not returned from Drive API');
+      }
+
+      if (!response.data.webViewLink) {
+        throw new Error('WebView link not returned from Drive API');
+      }
 
       return {
         driveFileId: response.data.id,
@@ -209,7 +225,14 @@ Last error: ${lastError instanceof Error ? lastError.message : 'Unknown error'}`
         fields: 'files(id,name,parents,owners,shared)',
         pageSize: 50
       });
-      return response.data.files || [];
+      const files = response.data.files || [];
+      return files.filter(file => file.id && file.name).map(file => ({
+        id: file.id!,
+        name: file.name!,
+        parents: file.parents || undefined,
+        owners: file.owners || undefined,
+        shared: file.shared || undefined
+      }));
     } catch (error) {
       console.error('Error listing folders:', error);
       return [];

@@ -142,16 +142,19 @@ export function MarkdownPreview({
           <div className="prose prose-sm max-w-none dark:prose-invert">
             <ReactMarkdown
               components={{
-                code({ node, inline, className, children, ...props }) {
+                code({ className, children, ...props }) {
                   const match = /language-(\w+)/.exec(className || '');
                   const language = match ? match[1] : '';
+                  const isInline = !match; // If no language match, treat as inline
 
-                  return !inline && language ? (
+                  // Filter out problematic props for SyntaxHighlighter
+                  const { ref, style, ...safeProps } = props;
+
+                  return !isInline && language ? (
                     <SyntaxHighlighter
-                      style={oneDark}
                       language={language}
                       PreTag="div"
-                      {...props}
+                      {...safeProps}
                     >
                       {String(children).replace(/\n$/, '')}
                     </SyntaxHighlighter>
