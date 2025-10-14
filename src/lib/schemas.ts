@@ -103,12 +103,14 @@ export const ParseRequestSchema = z.object({
 });
 
 export const ParseResponseSchema = z.object({
+  documentId: z.string(),
   markdown: z.string(),
   tokens: z.number(),
   costEstimate: z.number()
 });
 
 export const ParseAsyncResponseSchema = z.object({
+  documentId: z.string(),
   jobId: z.string(),
   status: z.enum(['PENDING', 'SUCCESS', 'ERROR']),
   message: z.string().optional()
@@ -124,7 +126,8 @@ export const JobStatusResponseSchema = z.object({
 });
 
 export const SaveMdRequestSchema = z.object({
-  markdown: z.string(),
+  documentId: z.string(),
+  markdown: z.string().optional(),
   filename: z.string().optional()
 });
 
@@ -134,7 +137,8 @@ export const SaveMdResponseSchema = z.object({
 });
 
 export const ExtractMetadataRequestSchema = z.object({
-  markdown: z.string()
+  documentId: z.string(),
+  markdown: z.string().optional()
 });
 
 export const ExtractMetadataResponseSchema = z.object({

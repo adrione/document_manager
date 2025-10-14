@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
 import { getLlamaClient } from '@/lib/llama';
-import { getWebhookResult, clearWebhookResult } from '../../webhook/llamacloud/route';
+import { PrismaClient } from '@prisma/client';
+
+const prisma = new PrismaClient();
 
 export async function GET(
   request: NextRequest,
@@ -19,18 +21,38 @@ export async function GET(
       return NextResponse.json({ error: 'Job ID required' }, { status: 400 });
     }
 
-    // First check if we have webhook results
-    const webhookResult = getWebhookResult(jobId);
-    if (webhookResult) {
-      // Clear the result after retrieving it
-      clearWebhookResult(jobId);
-      
+    // Check if we have a document with this job ID
+    const document = await prisma.document.findFirst({
+      where: { 
+        jobId: jobId,
+        userId: session.user.id
+      }
+    });
+
+    if (!document) {
+      return NextResponse.json(
+        { error: 'Document not found for this job' },
+        { status: 404 }
+      );
+    }
+
+    // Check if document is already parsed
+    if (document.status === 'PARSED' && document.markdown) {
       return NextResponse.json({
         id: jobId,
         status: 'SUCCESS',
-        markdown: webhookResult.markdown,
-        tokens: webhookResult.tokens,
-        costEstimate: webhookResult.costEstimate
+        markdown: document.markdown,
+        tokens: document.parseTokens || 0,
+        costEstimate: document.parseCostEstimate || 0
+      });
+    }
+
+    // Check if document has error
+    if (document.status === 'ERROR') {
+      return NextResponse.json({
+        id: jobId,
+        status: 'ERROR',
+        error: document.errorMessage || 'Parsing failed'
       });
     }
 
@@ -39,6 +61,88 @@ export async function GET(
     const jobStatus = await llamaClient.getJobStatus(jobId);
     
     console.log(`Job ${jobId} status:`, jobStatus);
+
+    // If job is successful, update the database
+    if (jobStatus.status === 'SUCCESS' && jobStatus.markdown) {
+      console.log(`Updating database for job ${jobId} with ${jobStatus.tokens || 0} tokens`);
+      
+      await prisma.document.update({
+        where: { id: document.id },
+        data: {
+          markdown: jobStatus.markdown,
+          parseTokens: jobStatus.tokens || 0,
+          parseCostEstimate: jobStatus.costEstimate || 0,
+          status: 'PARSED',
+          updatedAt: new Date()
+        }
+      });
+
+      console.log(`✅ Database updated for document ${document.id}`);
+
+      // Automatically extract metadata after storing markdown
+      console.log(`🤖 Starting automatic metadata extraction for document ${document.id}...`);
+      
+      try {
+        // Import the OpenAI client
+        const { getOpenAIClient } = await import('@/lib/openai');
+        
+        // Get the user for the metadata extraction
+        const user = await prisma.user.findUnique({
+          where: { id: document.userId }
+        });
+
+        if (!user) {
+          console.error(`❌ User not found for document ${document.id}, skipping metadata extraction`);
+        } else {
+          const openaiClient = getOpenAIClient();
+          const extractionResult = await openaiClient.extractMetadata(jobStatus.markdown, user.id);
+
+          if (extractionResult.success) {
+            // Update document with extracted metadata
+            await prisma.document.update({
+              where: { id: document.id },
+              data: {
+                title: extractionResult.metadata.title,
+                materialType: extractionResult.metadata.material_type,
+                materialTypeCustom: extractionResult.metadata.material_type_custom,
+                documentType: extractionResult.metadata.document_type,
+                year: extractionResult.metadata.year,
+                relevantSegments: JSON.stringify(extractionResult.metadata.relevant_segments),
+                relevantSegmentsCustom: extractionResult.metadata.relevant_segments_custom ? JSON.stringify(extractionResult.metadata.relevant_segments_custom) : null,
+                topics: JSON.stringify(extractionResult.metadata.topics),
+                topicsCustom: extractionResult.metadata.topics_custom ? JSON.stringify(extractionResult.metadata.topics_custom) : null,
+                isCoreReference: extractionResult.metadata.is_core_reference,
+                status: 'METADATA_EXTRACTED',
+                updatedAt: new Date()
+              }
+            });
+
+            console.log(`✅ Metadata automatically extracted for document ${document.id}: "${extractionResult.metadata.title}"`);
+          } else {
+            console.error(`❌ Metadata extraction failed for document ${document.id}:`, extractionResult.errors);
+            // Keep status as PARSED if metadata extraction fails
+          }
+        }
+
+      } catch (metadataError) {
+        console.error(`❌ Error during automatic metadata extraction for document ${document.id}:`, metadataError);
+        // Don't fail the job status if metadata extraction fails - document is still successfully parsed
+      }
+    }
+
+    // If job failed, update with error
+    if (jobStatus.status === 'ERROR') {
+      console.log(`Job ${jobId} failed:`, jobStatus.error);
+      
+      await prisma.document.update({
+        where: { id: document.id },
+        data: {
+          status: 'ERROR',
+          errorMessage: jobStatus.error || 'Parsing failed',
+          updatedAt: new Date()
+        }
+      });
+    }
     
     return NextResponse.json(jobStatus);
 

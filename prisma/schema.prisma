@@ -86,8 +86,10 @@ model Document {
   
   // Processing status
   status            String      @default("UPLOADED") // UPLOADED, PARSING, PARSED, SAVED_TO_DRIVE, METADATA_EXTRACTED, ERROR
+  jobId             String?     // LlamaCloud job ID for tracking
   parseTokens       Int?
   parseCostEstimate Float?
+  errorMessage      String?     // Error message if processing fails
   
   // Timestamps
   createdAt         DateTime    @default(now())

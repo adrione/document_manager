@@ -3,6 +3,9 @@ import { auth } from '@/lib/auth';
 import { getLocalStorageClient } from '@/lib/localStorage';
 import { SaveMdRequestSchema, SaveMdResponseSchema } from '@/lib/schemas';
 import { validateApiResponse } from '@/lib/zodUtils';
+import { PrismaClient } from '@prisma/client';
+
+const prisma = new PrismaClient();
 
 export async function POST(request: NextRequest) {
   try {
@@ -23,12 +26,31 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { markdown, filename } = validation.data;
+    const { documentId, markdown, filename } = validation.data;
+
+    // Get the document from database
+    const document = await prisma.document.findFirst({
+      where: {
+        id: documentId,
+        userId: session.user.id
+      }
+    });
+
+    if (!document) {
+      return NextResponse.json(
+        { error: 'Document not found' },
+        { status: 404 }
+      );
+    }
+
+    // Use document's markdown if not provided in request
+    const contentToSave = markdown || document.markdown;
+    const filenameToUse = filename || document.filename;
 
     // Validate markdown content
-    if (!markdown || markdown.trim().length === 0) {
+    if (!contentToSave || contentToSave.trim().length === 0) {
       return NextResponse.json(
-        { error: 'Markdown content is required' },
+        { error: 'No markdown content available to save' },
         { status: 400 }
       );
     }
@@ -47,8 +69,19 @@ export async function POST(request: NextRequest) {
     // Initialize local storage client and save markdown
     const storageClient = getLocalStorageClient();
     const result = await storageClient.saveMarkdown({
-      markdown,
-      filename: filename || `document-${Date.now()}`
+      markdown: contentToSave,
+      filename: filenameToUse || `document-${Date.now()}`
+    });
+
+    // Update document record with save information
+    await prisma.document.update({
+      where: { id: documentId },
+      data: {
+        driveFileId: result.fileName,
+        driveWebViewLink: `file://${result.filePath}`,
+        status: document.status === 'PARSED' ? 'SAVED_TO_DRIVE' : document.status,
+        updatedAt: new Date()
+      }
     });
 
     // Transform local storage response to match expected schema

@@ -42,3 +42,10 @@ This is a Next.js 15.5.4 application using the App Router architecture with Type
 - Font optimization handled automatically via next/font
 - Local document storage in `documents/` folder (excluded from Git)
 - Google Drive integration has been replaced with local file storage
+
+### AI Configuration
+- **Default LLM**: gpt-5-mini (for metadata extraction)
+- **Temperature**: 1.0 (for creative and diverse metadata extraction)
+- **Max Completion Tokens**: 10,000 (for comprehensive analysis)
+- **Automatic Metadata Extraction**: Enabled after document parsing
+- **Dynamic Value Learning**: System learns from previous extractions to maintain consistency

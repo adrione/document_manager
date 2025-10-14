@@ -1,4 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { PrismaClient } from '@prisma/client';
+
+const prisma = new PrismaClient();
 
 interface LlamaWebhookPayload {
   job_id?: string;      // Job ID from LlamaCloud
@@ -21,13 +24,7 @@ interface LlamaWebhookPayload {
   images: string[];     // List of image filenames
 }
 
-// Store for webhook results (in production, use Redis or database)
-const webhookResults = new Map<string, {
-  markdown: string;
-  tokens: number;
-  costEstimate: number;
-  timestamp: number;
-}>();
+// Webhook results are now stored directly in the database
 
 export async function POST(request: NextRequest) {
   try {
@@ -62,41 +59,111 @@ export async function POST(request: NextRequest) {
     const tokens = Math.ceil(markdown.length / 4);
     const costEstimate = tokens * 0.0001; // Rough cost estimate
 
-    // Store the result
-    webhookResults.set(jobId, {
-      markdown,
-      tokens,
-      costEstimate,
-      timestamp: Date.now()
+    // Find the document by jobId and update it
+    const document = await prisma.document.findFirst({
+      where: { jobId: jobId }
     });
 
-    console.log(`Webhook received for job ${jobId}, stored ${tokens} tokens of content`);
+    if (!document) {
+      console.error(`No document found for job ID: ${jobId}`);
+      return NextResponse.json({ error: 'Document not found for job ID' }, { status: 404 });
+    }
 
-    // Clean up old results (older than 1 hour)
-    const oneHourAgo = Date.now() - (60 * 60 * 1000);
-    for (const [key, value] of webhookResults.entries()) {
-      if (value.timestamp < oneHourAgo) {
-        webhookResults.delete(key);
+    // Update the document with the parsed content
+    await prisma.document.update({
+      where: { id: document.id },
+      data: {
+        markdown,
+        parseTokens: tokens,
+        parseCostEstimate: costEstimate,
+        status: 'PARSED',
+        updatedAt: new Date()
       }
+    });
+
+    console.log(`✅ Webhook received for job ${jobId}, updated document ${document.id} with ${tokens} tokens of content`);
+
+    // Automatically extract metadata after storing markdown
+    console.log(`🤖 Starting automatic metadata extraction for document ${document.id}...`);
+    
+    try {
+      // Import the OpenAI client
+      const { getOpenAIClient } = await import('@/lib/openai');
+      
+      // Get the user for the metadata extraction
+      const user = await prisma.user.findUnique({
+        where: { id: document.userId }
+      });
+
+      if (!user) {
+        console.error(`❌ User not found for document ${document.id}, skipping metadata extraction`);
+        return NextResponse.json({ success: true });
+      }
+
+      const openaiClient = getOpenAIClient();
+      const extractionResult = await openaiClient.extractMetadata(markdown, user.id);
+
+      if (extractionResult.success) {
+        // Update document with extracted metadata
+        await prisma.document.update({
+          where: { id: document.id },
+          data: {
+            title: extractionResult.metadata.title,
+            materialType: extractionResult.metadata.material_type,
+            materialTypeCustom: extractionResult.metadata.material_type_custom,
+            documentType: extractionResult.metadata.document_type,
+            year: extractionResult.metadata.year,
+            relevantSegments: JSON.stringify(extractionResult.metadata.relevant_segments),
+            relevantSegmentsCustom: extractionResult.metadata.relevant_segments_custom ? JSON.stringify(extractionResult.metadata.relevant_segments_custom) : null,
+            topics: JSON.stringify(extractionResult.metadata.topics),
+            topicsCustom: extractionResult.metadata.topics_custom ? JSON.stringify(extractionResult.metadata.topics_custom) : null,
+            isCoreReference: extractionResult.metadata.is_core_reference,
+            status: 'METADATA_EXTRACTED',
+            updatedAt: new Date()
+          }
+        });
+
+        console.log(`✅ Metadata automatically extracted for document ${document.id}: "${extractionResult.metadata.title}"`);
+      } else {
+        console.error(`❌ Metadata extraction failed for document ${document.id}:`, extractionResult.errors);
+        // Keep status as PARSED if metadata extraction fails
+      }
+
+    } catch (metadataError) {
+      console.error(`❌ Error during automatic metadata extraction for document ${document.id}:`, metadataError);
+      // Don't fail the webhook if metadata extraction fails - document is still successfully parsed
     }
 
     return NextResponse.json({ success: true });
 
   } catch (error) {
     console.error('Webhook processing error:', error);
+    
+    // Try to update the document with error status if possible
+    if (jobId) {
+      try {
+        const document = await prisma.document.findFirst({
+          where: { jobId: jobId }
+        });
+        
+        if (document) {
+          await prisma.document.update({
+            where: { id: document.id },
+            data: {
+              status: 'ERROR',
+              errorMessage: error instanceof Error ? error.message : 'Unknown error during parsing',
+              updatedAt: new Date()
+            }
+          });
+        }
+      } catch (updateError) {
+        console.error('Failed to update document with error status:', updateError);
+      }
+    }
+    
     return NextResponse.json(
       { error: 'Failed to process webhook' },
       { status: 500 }
     );
   }
-}
-
-// Helper function to get webhook results
-export function getWebhookResult(jobId: string) {
-  return webhookResults.get(jobId);
-}
-
-// Helper function to remove webhook result after consumption
-export function clearWebhookResult(jobId: string) {
-  webhookResults.delete(jobId);
 }

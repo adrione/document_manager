@@ -3,6 +3,9 @@ import { auth } from '@/lib/auth';
 import { getLlamaClient } from '@/lib/llama';
 import { ParseRequestSchema, ParseResponseSchema, ParseAsyncResponseSchema } from '@/lib/schemas';
 import { validateApiResponse } from '@/lib/zodUtils';
+import { PrismaClient } from '@prisma/client';
+
+const prisma = new PrismaClient();
 
 export async function POST(request: NextRequest) {
   try {
@@ -11,6 +14,8 @@ export async function POST(request: NextRequest) {
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+
+    console.log('Session data:', JSON.stringify(session, null, 2));
 
     // Parse and validate request body
     const body = await request.json();
@@ -35,6 +40,32 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
+
+    // Verify user exists before creating document
+    const userExists = await prisma.user.findUnique({
+      where: { id: session.user.id }
+    });
+
+    if (!userExists) {
+      console.error('User not found in database:', session.user.id);
+      return NextResponse.json(
+        { error: 'User not found. Please log out and log in again.' },
+        { status: 400 }
+      );
+    }
+
+    console.log('Creating document for user:', session.user.id);
+
+    // Create document record immediately
+    const document = await prisma.document.create({
+      data: {
+        filename: filename.replace(/\.[^/.]+$/, ''), // Remove extension for clean display
+        originalFilename: filename,
+        markdown: '',
+        status: 'UPLOADED',
+        userId: session.user.id
+      }
+    });
 
     // Build webhook URL for async processing (only for production)
     const protocol = request.headers.get('x-forwarded-proto') || 'https';
@@ -83,8 +114,18 @@ export async function POST(request: NextRequest) {
 
     // Check if this is an async response (contains id and status)
     if ('id' in result && 'status' in result) {
+      // Update document with job ID and set status to PARSING
+      await prisma.document.update({
+        where: { id: document.id },
+        data: {
+          jobId: result.id,
+          status: 'PARSING'
+        }
+      });
+
       // This is an async response
       const asyncValidation = validateApiResponse(ParseAsyncResponseSchema, {
+        documentId: document.id,
         jobId: result.id,
         status: result.status,
         message: 'Document uploaded for processing. Please wait for completion.'
@@ -101,8 +142,25 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(asyncValidation.data);
     }
 
-    // This is a sync response - validate as ParseResponse
-    const responseValidation = validateApiResponse(ParseResponseSchema, result);
+    // This is a sync response - update document with parsed content
+    await prisma.document.update({
+      where: { id: document.id },
+      data: {
+        markdown: result.markdown,
+        parseTokens: result.tokens,
+        parseCostEstimate: result.costEstimate,
+        status: 'PARSED'
+      }
+    });
+
+    // Validate as ParseResponse but include document ID
+    const responseValidation = validateApiResponse(ParseResponseSchema, {
+      documentId: document.id,
+      markdown: result.markdown,
+      tokens: result.tokens,
+      costEstimate: result.costEstimate
+    });
+    
     if ('error' in responseValidation) {
       console.error('Invalid LlamaParse response:', result);
       return NextResponse.json(

@@ -17,17 +17,23 @@ export class OpenAIClient {
     });
   }
 
-  async extractMetadata(markdown: string): Promise<{ 
+  async extractMetadata(markdown: string, userId?: string): Promise<{ 
     metadata: Metadata; 
     success: boolean; 
     errors?: string[] 
   }> {
     try {
+      console.log(`🤖 Starting OpenAI metadata extraction...`);
+      console.log(`📄 Processing ${markdown.length} characters of content for user ${userId || 'unknown'}`);
+      
       // Build dynamic prompt with existing values
       const prompt = await buildExtractionPrompt(markdown, {
         includeExamples: true,
         verbose: false
       });
+      
+      console.log(`📝 Generated extraction prompt (${prompt.length} chars)`);
+      console.log(`🔄 Calling OpenAI API...`);
 
       const response = await this.client.chat.completions.create({
         model: 'gpt-5-mini',
@@ -41,37 +47,57 @@ export class OpenAIClient {
             content: prompt
           }
         ],
-        temperature: 1.0,
+        temperature: 1,
         max_completion_tokens: 10000
       });
+
+      console.log(`✅ OpenAI API response received`);
+      console.log(`📊 Usage:`, response.usage);
 
       const content = response.choices[0]?.message?.content?.trim();
       
       if (!content) {
+        console.error('❌ No response content from OpenAI');
         throw new Error('No response from OpenAI');
       }
+      
+      console.log(`📄 OpenAI response length: ${content.length} characters`);
 
       // Parse the JSON response
       let jsonData;
       try {
+        console.log(`🔄 Parsing JSON response...`);
         // Try to extract JSON if the response contains extra text
         const jsonMatch = content.match(/\{[\s\S]*\}/);
         const jsonString = jsonMatch ? jsonMatch[0] : content;
         jsonData = JSON.parse(jsonString);
+        console.log(`✅ JSON parsed successfully`);
       } catch (parseError) {
+        console.error('❌ Failed to parse OpenAI response as JSON:', parseError);
+        console.log('Raw response:', content);
         throw new Error(`Failed to parse OpenAI response as JSON: ${content}`);
       }
 
       // Validate against schema
+      console.log(`🔄 Validating against metadata schema...`);
       const validation = validateApiResponse(MetadataSchema, jsonData);
       
       if ('error' in validation) {
+        console.error('❌ Schema validation failed:', validation.error);
         return {
           metadata: {} as Metadata,
           success: false,
           errors: [validation.error]
         };
       }
+
+      console.log(`✅ Metadata extraction completed successfully!`);
+      console.log(`📋 Extracted metadata:`, {
+        title: validation.data.title,
+        material_type: validation.data.material_type,
+        document_type: validation.data.document_type,
+        year: validation.data.year
+      });
 
       return {
         metadata: validation.data,
@@ -85,36 +111,6 @@ export class OpenAIClient {
         success: false,
         errors: [error instanceof Error ? error.message : 'Unknown error occurred']
       };
-    }
-  }
-
-  async generateSummary(markdown: string): Promise<string> {
-    try {
-      const prompt = `Provide a concise 2-3 sentence summary of this document:
-
-${markdown.slice(0, 4000)} ${markdown.length > 4000 ? '... (truncated)' : ''}`;
-
-      const response = await this.client.chat.completions.create({
-        model: 'gpt-3.5-turbo',
-        messages: [
-          {
-            role: 'system',
-            content: 'You are a document summarization expert. Provide clear, concise summaries.'
-          },
-          {
-            role: 'user',
-            content: prompt
-          }
-        ],
-        temperature: 0.3,
-        max_tokens: 150
-      });
-
-      return response.choices[0]?.message?.content?.trim() || 'Summary not available';
-
-    } catch (error) {
-      console.error('OpenAI summary generation error:', error);
-      return 'Failed to generate summary';
     }
   }
 }

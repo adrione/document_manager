@@ -1,0 +1,24 @@
+Study on Creatine Supplementation in Athletes
+
+Introduction
+This study examines the effects of creatine monohydrate supplementation on athletic performance in trained athletes over a 6-week period.
+
+Methods
+- 30 trained male athletes (age 22-28)
+- Double-blind, placebo-controlled design
+- Creatine group: 5g daily creatine monohydrate
+- Placebo group: 5g maltodextrin daily
+- Testing: sprint performance, strength, body composition
+
+Results
+- Significant improvement in sprint times (p<0.05)
+- Increased lean body mass by 2.1kg
+- Enhanced peak power output by 12%
+- No adverse effects reported
+
+Conclusion
+Creatine supplementation effectively improves athletic performance metrics in trained athletes with no reported side effects.
+
+References
+1. Smith, J. (2023). Creatine and Athletic Performance. Journal of Sports Nutrition, 45(3), 123-135.
+2. Johnson, A. (2022). Supplementation Protocols for Athletes. Sports Science Review, 18(2), 67-89.

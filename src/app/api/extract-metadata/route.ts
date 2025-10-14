@@ -26,11 +26,29 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { markdown } = validation.data;
+    const { documentId, markdown } = validation.data;
 
-    if (!markdown || markdown.trim().length === 0) {
+    // Get the document from database
+    const document = await prisma.document.findFirst({
+      where: {
+        id: documentId,
+        userId: session.user.id
+      }
+    });
+
+    if (!document) {
       return NextResponse.json(
-        { error: 'Markdown content is required' },
+        { error: 'Document not found' },
+        { status: 404 }
+      );
+    }
+
+    // Use document's markdown if not provided in request
+    const contentToAnalyze = markdown || document.markdown;
+
+    if (!contentToAnalyze || contentToAnalyze.trim().length === 0) {
+      return NextResponse.json(
+        { error: 'No markdown content available for analysis' },
         { status: 400 }
       );
     }
@@ -38,7 +56,7 @@ export async function POST(request: NextRequest) {
     // Step 1: Extract metadata with LLM using dynamic prompts
     console.log('🤖 Extracting metadata with dynamic prompts...');
     const openaiClient = getOpenAIClient();
-    const extractionResult = await openaiClient.extractMetadata(markdown);
+    const extractionResult = await openaiClient.extractMetadata(contentToAnalyze);
 
     if (!extractionResult.success) {
       console.error('OpenAI metadata extraction failed:', extractionResult);
@@ -145,6 +163,25 @@ export async function POST(request: NextRequest) {
     }
 
     console.log('✨ Dynamic metadata extraction complete!');
+
+    // Update document with extracted metadata
+    await prisma.document.update({
+      where: { id: documentId },
+      data: {
+        title: normalizedExtraction.title,
+        materialType: normalizedExtraction.material_type,
+        materialTypeCustom: normalizedExtraction.material_type_custom,
+        documentType: normalizedExtraction.document_type,
+        year: normalizedExtraction.year,
+        relevantSegments: JSON.stringify(normalizedExtraction.relevant_segments),
+        relevantSegmentsCustom: normalizedExtraction.relevant_segments_custom ? JSON.stringify(normalizedExtraction.relevant_segments_custom) : null,
+        topics: JSON.stringify(normalizedExtraction.topics),
+        topicsCustom: normalizedExtraction.topics_custom ? JSON.stringify(normalizedExtraction.topics_custom) : null,
+        isCoreReference: normalizedExtraction.is_core_reference,
+        status: 'METADATA_EXTRACTED',
+        updatedAt: new Date()
+      }
+    });
 
     // Return the normalized metadata with normalization feedback
     return NextResponse.json({
