@@ -84,6 +84,7 @@ export async function POST(request: NextRequest) {
     });
 
     console.log(`✅ Webhook received for job ${jobId}, updated document ${document.id} with ${tokens} tokens of content`);
+    console.log(`📄 Original markdown (${markdown.length} chars) stored in database for document ${document.id}`);
 
     // Automatically extract metadata after storing markdown
     console.log(`🤖 Starting automatic metadata extraction for document ${document.id}...`);
@@ -127,46 +128,64 @@ export async function POST(request: NextRequest) {
         });
 
         console.log(`✅ Metadata automatically extracted for document ${document.id}: "${extractionResult.metadata.title}"`);
+        console.log(`📋 Database updated for document ${document.id} with metadata and cleaned content`);
 
         // Automatically save both versions to local storage
-        console.log(`💾 Auto-saving original and cleaned markdown versions...`);
+        console.log(`💾 Starting auto-save for document ${document.id} - "${document.originalFilename}"`);
+        console.log(`📊 Content sizes - Original: ${markdown?.length || 0} chars, Cleaned: ${extractionResult.cleanedMarkdown?.length || 0} chars`);
+        
         try {
           const { getLocalStorageClient } = await import('@/lib/localStorage');
           const storageClient = getLocalStorageClient();
           
           const filename = document.filename || document.originalFilename || `document-${Date.now()}`;
-          const savePromises = [];
+          console.log(`📝 Using filename: "${filename}" for auto-save`);
+          
+          const saveResults = [];
           
           // Save original markdown
           if (markdown && markdown.trim().length > 0) {
-            savePromises.push(
-              storageClient.saveMarkdown({
+            console.log(`📄 Saving original markdown (${markdown.length} chars) to /documents/original/`);
+            try {
+              const originalResult = await storageClient.saveMarkdown({
                 markdown: markdown,
                 filename: filename,
                 subfolder: 'original'
-              }).then(() => console.log(`📄 Original markdown saved to /documents/original/`))
-               .catch((error) => console.error(`❌ Failed to save original:`, error))
-            );
+              });
+              console.log(`✅ Original markdown saved successfully: ${originalResult.filePath}`);
+              saveResults.push(`Original: ${originalResult.fileName}`);
+            } catch (error) {
+              console.error(`❌ Failed to save original markdown:`, error);
+              saveResults.push(`Original: FAILED`);
+            }
+          } else {
+            console.log(`⚠️  Skipping original save - no content available`);
           }
           
           // Save cleaned markdown  
           if (extractionResult.cleanedMarkdown && extractionResult.cleanedMarkdown.trim().length > 0) {
-            savePromises.push(
-              storageClient.saveMarkdown({
+            console.log(`🧹 Saving cleaned markdown (${extractionResult.cleanedMarkdown.length} chars) to /documents/cleaned/`);
+            try {
+              const cleanedResult = await storageClient.saveMarkdown({
                 markdown: extractionResult.cleanedMarkdown,
                 filename: filename,
                 subfolder: 'cleaned' 
-              }).then(() => console.log(`🧹 Cleaned markdown saved to /documents/cleaned/`))
-               .catch((error) => console.error(`❌ Failed to save cleaned:`, error))
-            );
+              });
+              console.log(`✅ Cleaned markdown saved successfully: ${cleanedResult.filePath}`);
+              saveResults.push(`Cleaned: ${cleanedResult.fileName}`);
+            } catch (error) {
+              console.error(`❌ Failed to save cleaned markdown:`, error);
+              saveResults.push(`Cleaned: FAILED`);
+            }
+          } else {
+            console.log(`⚠️  Skipping cleaned save - no content available`);
           }
           
-          // Wait for all saves to complete
-          await Promise.all(savePromises);
-          console.log(`✅ Auto-save completed for document ${document.id}`);
+          console.log(`🎉 Auto-save process completed for document ${document.id}`);
+          console.log(`📁 Files saved: [${saveResults.join(', ')}]`);
           
         } catch (autoSaveError) {
-          console.error(`❌ Auto-save failed for document ${document.id}:`, autoSaveError);
+          console.error(`❌ Auto-save process failed for document ${document.id}:`, autoSaveError);
           // Don't fail the extraction if auto-save fails
         }
 

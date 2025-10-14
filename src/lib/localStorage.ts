@@ -24,7 +24,17 @@ export class LocalStorageClient {
     subfolder?: string;
   }): Promise<LocalStorageResponse> {
     try {
-      const folderPath = subfolder ? `${subfolder}/${filename}` : filename;
+      // Create filename format: "original filename (truncated 32 chars) + '-' + 'Original'/'Cleaned'"
+      let processedFilename = filename;
+      if (subfolder) {
+        // Remove extension and truncate to 32 chars
+        const baseFilename = filename.replace(/\.[^/.]+$/, '');
+        const truncatedBase = baseFilename.length > 32 ? baseFilename.substring(0, 32) : baseFilename;
+        const suffix = subfolder === 'original' ? 'Original' : 'Cleaned';
+        processedFilename = `${truncatedBase}-${suffix}`;
+      }
+
+      const folderPath = subfolder ? `${subfolder}/${processedFilename}` : processedFilename;
       console.log(`📁 Saving markdown file "${folderPath}" to local storage...`);
 
       // Determine the target directory
@@ -36,7 +46,7 @@ export class LocalStorageClient {
       await this.ensureDirectoryExists(targetDir);
 
       // Create a safe filename with .md extension
-      const baseFilename = filename.replace(/\.[^/.]+$/, ''); // Remove existing extension
+      const baseFilename = processedFilename.replace(/\.[^/.]+$/, ''); // Remove existing extension
       const mdFilename = `${baseFilename}.md`;
       const safeFilename = this.sanitizeFilename(mdFilename);
       const filePath = path.join(targetDir, safeFilename);

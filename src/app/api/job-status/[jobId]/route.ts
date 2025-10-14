@@ -78,6 +78,7 @@ export async function GET(
       });
 
       console.log(`✅ Database updated for document ${document.id}`);
+      console.log(`📄 Original markdown (${jobStatus.markdown.length} chars) stored in database for document ${document.id}`);
 
       // Automatically extract metadata after storing markdown
       console.log(`🤖 Starting automatic metadata extraction for document ${document.id}...`);
@@ -119,6 +120,66 @@ export async function GET(
             });
 
             console.log(`✅ Metadata automatically extracted for document ${document.id}: "${extractionResult.metadata.title}"`);
+            console.log(`📋 Database updated for document ${document.id} with metadata and cleaned content`);
+
+            // Automatically save both versions to local storage
+            console.log(`💾 Starting auto-save for document ${document.id} - "${document.originalFilename}"`);
+            console.log(`📊 Content sizes - Original: ${jobStatus.markdown?.length || 0} chars, Cleaned: ${extractionResult.cleanedMarkdown?.length || 0} chars`);
+            
+            try {
+              const { getLocalStorageClient } = await import('@/lib/localStorage');
+              const storageClient = getLocalStorageClient();
+              
+              const filename = document.filename || document.originalFilename || `document-${Date.now()}`;
+              console.log(`📝 Using filename: "${filename}" for auto-save`);
+              
+              const saveResults = [];
+              
+              // Save original markdown
+              if (jobStatus.markdown && jobStatus.markdown.trim().length > 0) {
+                console.log(`📄 Saving original markdown (${jobStatus.markdown.length} chars) to /documents/original/`);
+                try {
+                  const originalResult = await storageClient.saveMarkdown({
+                    markdown: jobStatus.markdown,
+                    filename: filename,
+                    subfolder: 'original'
+                  });
+                  console.log(`✅ Original markdown saved successfully: ${originalResult.filePath}`);
+                  saveResults.push(`Original: ${originalResult.fileName}`);
+                } catch (error) {
+                  console.error(`❌ Failed to save original markdown:`, error);
+                  saveResults.push(`Original: FAILED`);
+                }
+              } else {
+                console.log(`⚠️  Skipping original save - no content available`);
+              }
+              
+              // Save cleaned markdown  
+              if (extractionResult.cleanedMarkdown && extractionResult.cleanedMarkdown.trim().length > 0) {
+                console.log(`🧹 Saving cleaned markdown (${extractionResult.cleanedMarkdown.length} chars) to /documents/cleaned/`);
+                try {
+                  const cleanedResult = await storageClient.saveMarkdown({
+                    markdown: extractionResult.cleanedMarkdown,
+                    filename: filename,
+                    subfolder: 'cleaned' 
+                  });
+                  console.log(`✅ Cleaned markdown saved successfully: ${cleanedResult.filePath}`);
+                  saveResults.push(`Cleaned: ${cleanedResult.fileName}`);
+                } catch (error) {
+                  console.error(`❌ Failed to save cleaned markdown:`, error);
+                  saveResults.push(`Cleaned: FAILED`);
+                }
+              } else {
+                console.log(`⚠️  Skipping cleaned save - no content available`);
+              }
+              
+              console.log(`🎉 Auto-save process completed for document ${document.id}`);
+              console.log(`📁 Files saved: [${saveResults.join(', ')}]`);
+              
+            } catch (autoSaveError) {
+              console.error(`❌ Auto-save process failed for document ${document.id}:`, autoSaveError);
+              // Don't fail the extraction if auto-save fails
+            }
 
             // Update metadata_custom table with new values
             console.log(`🔄 Updating metadata_custom table with new values...`);

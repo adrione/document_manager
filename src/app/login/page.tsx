@@ -155,22 +155,9 @@ function LoginForm() {
           </CardContent>
         </Card>
 
-        {/* Demo Credentials */}
-        <Card className="border-dashed">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-sm">Demo Credentials</CardTitle>
-          </CardHeader>
-          <CardContent className="pt-0">
-            <div className="text-xs space-y-1 text-muted-foreground">
-              <p><strong>Email:</strong> admin@example.com</p>
-              <p><strong>Password:</strong> CHANGE_ME_SEED_PASSWORD</p>
-            </div>
-          </CardContent>
-        </Card>
-
         {/* Footer */}
         <div className="text-center text-xs text-muted-foreground">
-          <p>Powered by Next.js, NextAuth, and OpenAI</p>
+          <p>© Cirkle Planet 2025</p>
         </div>
       </div>
     </div>
