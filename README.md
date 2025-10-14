@@ -263,6 +263,48 @@ npm run build && npm run start
 3. Verify all environment variables are set
 4. Test API keys in isolation
 
+## Deployment
+
+### Deploying to Vercel
+
+This application is optimized for deployment on Vercel:
+
+1. **Push your code** to a GitHub repository
+
+2. **Connect to Vercel**:
+   - Go to [vercel.com](https://vercel.com) and import your repository
+   - Vercel will automatically detect this is a Next.js project
+
+3. **Set Environment Variables** in Vercel dashboard:
+   ```
+   NEXTAUTH_URL=https://your-app.vercel.app
+   NEXTAUTH_SECRET=your-production-secret
+   OPENAI_API_KEY=your-openai-key
+   LLAMACLOUD_API_KEY=your-llama-key
+   GOOGLE_DRIVE_*=your-google-drive-credentials
+   ```
+
+4. **Database Setup**:
+   - The app includes a `postinstall` script that runs `prisma generate` automatically
+   - For production, consider upgrading to PostgreSQL instead of SQLite
+   - Run `prisma db push` after deployment to create tables
+
+5. **Deploy**: Vercel will automatically build and deploy your application
+
+### Important Notes for Vercel
+
+- The `postinstall` script in `package.json` ensures Prisma Client is generated during build
+- API routes are configured as serverless functions with 60-second timeout
+- All sensitive data is handled through environment variables
+
+### Production Checklist
+
+- [ ] All environment variables configured in Vercel
+- [ ] Database schema deployed (`prisma db push`)
+- [ ] Google Drive service account configured
+- [ ] Webhooks configured for async processing (if needed)
+- [ ] Test user login and document upload functionality
+
 ## Contributing
 
 This project follows modern development practices:
