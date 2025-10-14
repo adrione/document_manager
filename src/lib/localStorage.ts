@@ -1,0 +1,149 @@
+import fs from 'fs/promises';
+import path from 'path';
+
+export interface LocalStorageResponse {
+  filePath: string;
+  fileName: string;
+}
+
+export class LocalStorageClient {
+  private documentsDir: string;
+
+  constructor() {
+    // Store documents in the root of the project
+    this.documentsDir = path.join(process.cwd(), 'documents');
+  }
+
+  async saveMarkdown({ 
+    markdown, 
+    filename 
+  }: { 
+    markdown: string; 
+    filename: string; 
+  }): Promise<LocalStorageResponse> {
+    try {
+      console.log(`📁 Saving markdown file "${filename}" to local storage...`);
+
+      // Ensure documents directory exists
+      await this.ensureDocumentsDir();
+
+      // Create a safe filename with .md extension
+      const baseFilename = filename.replace(/\.[^/.]+$/, ''); // Remove existing extension
+      const mdFilename = `${baseFilename}.md`;
+      const safeFilename = this.sanitizeFilename(mdFilename);
+      const filePath = path.join(this.documentsDir, safeFilename);
+
+      // Write the markdown file
+      await fs.writeFile(filePath, markdown, 'utf-8');
+
+      console.log(`✅ File saved successfully: ${safeFilename}`);
+
+      return {
+        filePath: filePath,
+        fileName: safeFilename
+      };
+
+    } catch (error) {
+      console.error('Local storage save error:', error);
+      throw new Error(`Failed to save to local storage: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    }
+  }
+
+  async uploadFileFromBuffer({
+    fileBuffer,
+    fileName,
+    mimeType
+  }: {
+    fileBuffer: Buffer;
+    fileName: string;
+    mimeType: string;
+  }): Promise<LocalStorageResponse> {
+    try {
+      console.log(`📁 Saving file "${fileName}" to local storage...`);
+
+      // Ensure documents directory exists
+      await this.ensureDocumentsDir();
+
+      // Create a safe filename
+      const safeFilename = this.sanitizeFilename(fileName);
+      const filePath = path.join(this.documentsDir, safeFilename);
+
+      // Write the file
+      await fs.writeFile(filePath, fileBuffer);
+
+      console.log(`✅ File saved successfully: ${safeFilename}`);
+
+      return {
+        filePath: filePath,
+        fileName: safeFilename
+      };
+
+    } catch (error) {
+      console.error('Local storage save error:', error);
+      throw new Error(`Failed to save to local storage: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    }
+  }
+
+  async deleteFile(filename: string): Promise<void> {
+    try {
+      const safeFilename = this.sanitizeFilename(filename);
+      const filePath = path.join(this.documentsDir, safeFilename);
+      
+      await fs.unlink(filePath);
+      console.log(`🗑️ File deleted: ${safeFilename}`);
+    } catch (error) {
+      console.error('Local storage delete error:', error);
+      throw new Error(`Failed to delete file: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    }
+  }
+
+  async listFiles(): Promise<string[]> {
+    try {
+      await this.ensureDocumentsDir();
+      const files = await fs.readdir(this.documentsDir);
+      return files.filter(file => !file.startsWith('.'));
+    } catch (error) {
+      console.error('Error listing files:', error);
+      return [];
+    }
+  }
+
+  private async ensureDocumentsDir(): Promise<void> {
+    try {
+      await fs.access(this.documentsDir);
+    } catch {
+      // Directory doesn't exist, create it
+      await fs.mkdir(this.documentsDir, { recursive: true });
+      console.log(`📂 Created documents directory: ${this.documentsDir}`);
+    }
+  }
+
+  private sanitizeFilename(filename: string): string {
+    // Remove or replace invalid characters
+    return filename
+      .replace(/[<>:"/\\|?*]/g, '_') // Replace invalid chars with underscore
+      .replace(/\s+/g, '_') // Replace spaces with underscore
+      .replace(/_{2,}/g, '_') // Replace multiple underscores with single
+      .substring(0, 255); // Limit length
+  }
+
+  // Health check method for consistency
+  async healthCheck(): Promise<boolean> {
+    try {
+      await this.ensureDocumentsDir();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
+
+// Singleton instance
+let localStorageClient: LocalStorageClient | null = null;
+
+export function getLocalStorageClient(): LocalStorageClient {
+  if (!localStorageClient) {
+    localStorageClient = new LocalStorageClient();
+  }
+  return localStorageClient;
+}

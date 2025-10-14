@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
-import { getGoogleDriveClient } from '@/lib/googleDrive';
+import { getLocalStorageClient } from '@/lib/localStorage';
 import { SaveMdRequestSchema, SaveMdResponseSchema } from '@/lib/schemas';
 import { validateApiResponse } from '@/lib/zodUtils';
 
@@ -44,17 +44,23 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Initialize Google Drive client and save markdown
-    const driveClient = getGoogleDriveClient();
-    const result = await driveClient.saveMarkdown({
+    // Initialize local storage client and save markdown
+    const storageClient = getLocalStorageClient();
+    const result = await storageClient.saveMarkdown({
       markdown,
       filename: filename || `document-${Date.now()}`
     });
 
+    // Transform local storage response to match expected schema
+    const responseData = {
+      driveFileId: result.fileName, // Use filename as ID for local storage
+      driveWebViewLink: `file://${result.filePath}` // Local file path
+    };
+
     // Validate response
-    const responseValidation = validateApiResponse(SaveMdResponseSchema, result);
+    const responseValidation = validateApiResponse(SaveMdResponseSchema, responseData);
     if ('error' in responseValidation) {
-      console.error('Invalid Google Drive response:', result);
+      console.error('Invalid local storage response:', responseData);
       return NextResponse.json(
         { error: 'Invalid response from storage service' },
         { status: 500 }
@@ -67,31 +73,31 @@ export async function POST(request: NextRequest) {
     console.error('Save MD API error:', error);
     
     if (error instanceof Error) {
-      // Handle specific error types
-      if (error.message.includes('credentials') || error.message.includes('authentication')) {
+      // Handle specific error types for local storage
+      if (error.message.includes('EACCES') || error.message.includes('permission')) {
         return NextResponse.json(
-          { error: 'Google Drive authentication failed. Please check service account configuration.' },
-          { status: 503 }
-        );
-      }
-      
-      if (error.message.includes('quota') || error.message.includes('limit')) {
-        return NextResponse.json(
-          { error: 'Google Drive storage quota exceeded. Please check your account.' },
-          { status: 429 }
-        );
-      }
-      
-      if (error.message.includes('permission')) {
-        return NextResponse.json(
-          { error: 'Insufficient permissions to save to Google Drive.' },
+          { error: 'Insufficient permissions to write to local storage.' },
           { status: 403 }
+        );
+      }
+      
+      if (error.message.includes('ENOSPC') || error.message.includes('space')) {
+        return NextResponse.json(
+          { error: 'Insufficient disk space for local storage.' },
+          { status: 507 }
+        );
+      }
+      
+      if (error.message.includes('ENOENT')) {
+        return NextResponse.json(
+          { error: 'Local storage directory not accessible.' },
+          { status: 500 }
         );
       }
     }
 
     return NextResponse.json(
-      { error: 'Failed to save to Google Drive. Please try again.' },
+      { error: 'Failed to save to local storage. Please try again.' },
       { status: 500 }
     );
   }

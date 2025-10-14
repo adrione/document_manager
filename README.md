@@ -1,12 +1,12 @@
 # Document Manager
 
-A Verbal-style document management application built with Next.js that leverages AI to parse PDFs, extract metadata, and manage documents with Google Drive backup integration.
+A Verbal-style document management application built with Next.js that leverages AI to parse PDFs, extract metadata, and manage documents with local file storage.
 
 ## Features
 
 - 🤖 **AI-Powered PDF Parsing**: Uses Llama Cloud LlamaParse to convert PDFs to clean Markdown
 - 📊 **Smart Metadata Extraction**: OpenAI automatically extracts structured metadata from documents  
-- ☁️ **Google Drive Integration**: Automatic backup of parsed documents to Google Drive
+- 💾 **Local File Storage**: Automatic saving of parsed documents to local storage
 - 🔐 **Secure Authentication**: NextAuth with bcrypt-secured credentials
 - 🎨 **Modern UI**: Built with Tailwind CSS v4 and shadcn/ui components
 - 📱 **Responsive Design**: Works seamlessly on desktop and mobile devices
@@ -22,7 +22,7 @@ A Verbal-style document management application built with Next.js that leverages
 - **AI Services**: 
   - Llama Cloud (PDF parsing)
   - OpenAI GPT-4 (metadata extraction)
-- **Storage**: Google Drive API
+- **Storage**: Local file system
 - **Validation**: Zod schemas
 
 ## Prerequisites
@@ -34,7 +34,6 @@ Before you begin, ensure you have:
 - API keys for:
   - OpenAI API
   - Llama Cloud API
-  - Google Drive Service Account
 
 ## Quick Start
 
@@ -67,10 +66,8 @@ OPENAI_API_KEY=sk-your-openai-api-key-here
 # Llama Cloud Configuration
 LLAMA_CLOUD_API_KEY=your-llamacloud-api-key-here
 
-# Google Drive Service Account
-GOOGLE_CLIENT_EMAIL=your-service-account@project.iam.gserviceaccount.com
-GOOGLE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\nYour-key-here\n-----END PRIVATE KEY-----\n"
-GOOGLE_DRIVE_PARENT_FOLDER_ID=your-drive-folder-id
+# Local storage is used instead of Google Drive
+# No additional configuration needed
 ```
 
 ### 3. Database Setup
@@ -107,20 +104,13 @@ Open [http://localhost:3000](http://localhost:3000) and sign in with:
 2. Create an API key in your dashboard
 3. Add to `.env.local` as `LLAMA_CLOUD_API_KEY`
 
-### Google Drive Service Account
+### Local Storage Configuration
 
-1. Go to [Google Cloud Console](https://console.cloud.google.com/)
-2. Create a new project or select existing
-3. Enable the Google Drive API
-4. Create a service account:
-   - Go to IAM & Admin → Service Accounts
-   - Click "Create Service Account"
-   - Download the JSON key file
-5. Extract from the JSON:
-   - `client_email` → `GOOGLE_CLIENT_EMAIL`
-   - `private_key` → `GOOGLE_PRIVATE_KEY` (keep the `\n` characters)
-6. Create a folder in Google Drive and share it with the service account email
-7. Copy the folder ID from the URL → `GOOGLE_DRIVE_PARENT_FOLDER_ID`
+The application automatically creates a `documents/` folder in the project root to store parsed markdown files. No additional configuration is required.
+
+- Parsed documents are saved as `.md` files in the `documents/` folder
+- The folder is automatically created when the first document is saved
+- The `documents/` folder is excluded from Git via `.gitignore` for privacy
 
 ## Usage
 
@@ -140,11 +130,11 @@ Open [http://localhost:3000](http://localhost:3000) and sign in with:
    - Relevant segments (seniors, women, athletes, etc.)
    - Topics (cognitive, muscle, bone health, etc.)
 
-### Google Drive Backup
+### Local Storage Backup
 
-1. Click **"Save to Drive"** to backup the parsed Markdown
-2. Get a shareable link to access the document anywhere
-3. Files are organized in your configured Drive folder
+1. Click **"Save locally"** to save the parsed Markdown
+2. Files are stored in the `documents/` folder in your project directory
+3. Each file is named with a timestamp for organization
 
 ### Edit Metadata
 
@@ -166,7 +156,7 @@ src/
 │   ├── api/                # API routes
 │   │   ├── auth/           # NextAuth endpoints
 │   │   ├── parse/          # PDF parsing endpoint
-│   │   ├── save-md/        # Google Drive save endpoint
+│   │   ├── save-md/        # Local storage save endpoint
 │   │   └── extract-metadata/ # OpenAI metadata endpoint
 │   ├── globals.css         # Tailwind + CSS variables
 │   └── layout.tsx          # Root layout
@@ -176,7 +166,7 @@ src/
 │   ├── MarkdownPreview.tsx # Markdown rendering with syntax highlighting
 │   ├── MetadataCard.tsx    # Metadata display
 │   ├── MetadataForm.tsx    # Metadata editing form
-│   ├── DriveStatus.tsx     # Google Drive status
+│   ├── DriveStatus.tsx     # Storage status
 │   ├── Navbar.tsx          # Navigation bar
 │   ├── Sidebar.tsx         # Document sidebar
 │   └── AuthGuard.tsx       # Authentication wrapper
@@ -184,7 +174,7 @@ src/
 │   ├── auth.ts             # NextAuth configuration
 │   ├── llama.ts            # Llama Cloud client
 │   ├── openai.ts           # OpenAI client  
-│   ├── googleDrive.ts      # Google Drive client
+│   ├── localStorage.ts     # Local storage client
 │   ├── qdrant.ts           # Qdrant integration stubs
 │   ├── schemas.ts          # Zod validation schemas
 │   └── utils.ts            # Utility functions
@@ -245,11 +235,11 @@ npm run build && npm run start
 - Check file size limit (50MB max)
 - Ensure PDF is not corrupted or password-protected
 
-**Google Drive Save Fails**:
-- Check service account credentials
-- Verify folder is shared with service account
-- Confirm folder ID is correct
-- Check Google Drive API is enabled
+**Local Storage Save Fails**:
+- Check write permissions for the project directory
+- Ensure sufficient disk space is available
+- Verify the `documents/` folder can be created in the project root
+- Check file system permissions if running in a restricted environment
 
 **Metadata Extraction Fails**:
 - Verify `OPENAI_API_KEY` is correct
@@ -281,7 +271,6 @@ This application is optimized for deployment on Vercel:
    NEXTAUTH_SECRET=your-production-secret
    OPENAI_API_KEY=your-openai-key
    LLAMACLOUD_API_KEY=your-llama-key
-   GOOGLE_DRIVE_*=your-google-drive-credentials
    ```
 
 4. **Database Setup**:
@@ -301,7 +290,7 @@ This application is optimized for deployment on Vercel:
 
 - [ ] All environment variables configured in Vercel
 - [ ] Database schema deployed (`prisma db push`)
-- [ ] Google Drive service account configured
+- [ ] Local storage permissions verified
 - [ ] Webhooks configured for async processing (if needed)
 - [ ] Test user login and document upload functionality
 
@@ -321,4 +310,4 @@ This project is for educational and development purposes. Check individual servi
 
 ---
 
-Built with ❤️ using Next.js, OpenAI, and Llama Cloud
+Built with ❤️ using Next.js, OpenAI, and Llama Cloud with local file storage

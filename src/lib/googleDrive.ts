@@ -16,7 +16,7 @@ export class GoogleDriveClient {
       clientEmail,
       undefined,
       privateKey.replace(/\\n/g, '\n'), // Handle escaped newlines
-      ['https://www.googleapis.com/auth/drive.file'],
+      ['https://www.googleapis.com/auth/drive'],
       undefined
     );
 
@@ -48,7 +48,8 @@ export class GoogleDriveClient {
           try {
             const folderInfo = await this.drive.files.get({
               fileId: parentFolderId,
-              fields: 'id,name,mimeType,owners'
+              fields: 'id,name,mimeType,owners',
+              supportsAllDrives: true // Enable Shared Drive support
             });
             console.log(`✅ Parent folder verified: "${folderInfo.data.name}" (attempt ${attempt})`);
             folderAccessible = true;
@@ -100,7 +101,8 @@ Last error: ${lastError instanceof Error ? lastError.message : 'Unknown error'}`
       const response = await this.drive.files.create({
         requestBody: fileMetadata,
         media: media,
-        fields: 'id,webViewLink,name'
+        fields: 'id,webViewLink,name',
+        supportsAllDrives: true // Enable Shared Drive support
       });
 
       const fileId = response.data.id;
@@ -123,7 +125,8 @@ Last error: ${lastError instanceof Error ? lastError.message : 'Unknown error'}`
           requestBody: {
             role: 'reader',
             type: 'anyone'
-          }
+          },
+          supportsAllDrives: true // Enable Shared Drive support
         });
         console.log(`🌐 File made publicly accessible`);
       } catch (permissionError) {
@@ -173,7 +176,8 @@ Last error: ${lastError instanceof Error ? lastError.message : 'Unknown error'}`
       const response = await this.drive.files.create({
         requestBody: fileMetadata,
         media: media,
-        fields: 'id,webViewLink,name'
+        fields: 'id,webViewLink,name',
+        supportsAllDrives: true // Enable Shared Drive support
       });
 
       if (!response.data.id) {
@@ -223,7 +227,9 @@ Last error: ${lastError instanceof Error ? lastError.message : 'Unknown error'}`
       const response = await this.drive.files.list({
         q: "mimeType='application/vnd.google-apps.folder' and trashed=false",
         fields: 'files(id,name,parents,owners,shared)',
-        pageSize: 50
+        pageSize: 50,
+        supportsAllDrives: true, // Enable Shared Drive support
+        includeItemsFromAllDrives: true // Include items from Shared Drives
       });
       const files = response.data.files || [];
       return files.filter(file => file.id && file.name).map(file => ({

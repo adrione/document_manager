@@ -11,7 +11,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Architecture Overview
 
-This is a Next.js 15.5.4 application using the App Router architecture with TypeScript and Tailwind CSS v4.
+This is a Next.js 15.5.4 application using the App Router architecture with TypeScript and Tailwind CSS v4. Documents are stored locally in a `documents/` folder that is excluded from Git.
 
 ### Key Technologies
 - **Framework**: Next.js 15.5.4 with App Router
@@ -40,3 +40,5 @@ This is a Next.js 15.5.4 application using the App Router architecture with Type
 - Turbopack is enabled for both development and build processes
 - ESLint ignores standard directories: node_modules, .next, out, build, next-env.d.ts
 - Font optimization handled automatically via next/font
+- Local document storage in `documents/` folder (excluded from Git)
+- Google Drive integration has been replaced with local file storage

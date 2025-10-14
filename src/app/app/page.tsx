@@ -298,8 +298,8 @@ export default function HomePage() {
     }
   };
 
-  // Save to Google Drive
-  const handleSaveToGoogleDrive = async () => {
+  // Save to local storage
+  const handleSaveToLocalStorage = async () => {
     if (!currentDocument.markdown) {
       toast({
         title: "No content to save",
@@ -323,7 +323,7 @@ export default function HomePage() {
 
       if (!response.ok) {
         const error = await response.json();
-        throw new Error(error.error || 'Failed to save to Google Drive');
+        throw new Error(error.error || 'Failed to save to local storage');
       }
 
       const result: SaveMdResponse = await response.json();
@@ -337,8 +337,8 @@ export default function HomePage() {
       }));
 
       toast({
-        title: "Saved to Google Drive",
-        description: "Document has been successfully backed up to your Google Drive."
+        title: "Saved to local storage",
+        description: "Document has been successfully saved to the documents folder."
       });
 
     } catch (error) {
@@ -436,7 +436,7 @@ export default function HomePage() {
       <div className="space-y-2">
         <h1 className="text-3xl font-bold tracking-tight">Document Manager</h1>
         <p className="text-muted-foreground">
-          Upload PDF documents, extract content with AI, and manage metadata with Google Drive backup.
+          Upload PDF documents, extract content with AI, and manage metadata with local storage.
         </p>
       </div>
 
@@ -524,7 +524,7 @@ export default function HomePage() {
             </Button>
 
             <Button
-              onClick={handleSaveToGoogleDrive}
+              onClick={handleSaveToLocalStorage}
               disabled={processing.isSaving || !!currentDocument.driveInfo}
               variant="outline"
               className="flex items-center gap-2"
@@ -536,7 +536,7 @@ export default function HomePage() {
               ) : (
                 <Download className="h-4 w-4" />
               )}
-              {processing.isSaving ? 'Saving...' : currentDocument.driveInfo ? 'Saved' : 'Save to Drive'}
+              {processing.isSaving ? 'Saving...' : currentDocument.driveInfo ? 'Saved' : 'Save locally'}
             </Button>
 
             <Button
@@ -651,7 +651,7 @@ export default function HomePage() {
                 status={getDriveStatus()}
                 driveFileId={currentDocument.driveInfo?.fileId}
                 driveWebViewLink={currentDocument.driveInfo?.webViewLink}
-                onSave={handleSaveToGoogleDrive}
+                onSave={handleSaveToLocalStorage}
                 showSaveButton={!currentDocument.driveInfo}
               />
             </TabsContentComponent>

@@ -88,3 +88,6 @@ prisma/migrations/
 
 # Turbopack cache
 .turbopack
+
+# Local document storage
+documents/
