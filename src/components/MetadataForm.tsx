@@ -209,8 +209,8 @@ export function MetadataForm({
   } = useForm<Metadata>({
     resolver: zodResolver(MetadataSchema),
     defaultValues: {
-      material_type: metadata.material_type || 'Other',
-      material_type_custom: metadata.material_type_custom || '',
+      material_types: metadata.material_types || [],
+      material_types_custom: metadata.material_types_custom || [],
       document_type: metadata.document_type || 'other',
       title: metadata.title || '',
       year: metadata.year || new Date().getFullYear(),
@@ -254,7 +254,7 @@ export function MetadataForm({
     { value: 'safety', label: 'Safety' }
   ];
 
-  const materialType = watch('material_type');
+  const materialType = watch('material_types');
 
   const onSubmit = (data: Metadata) => {
     onSave(data);
@@ -327,7 +327,7 @@ export function MetadataForm({
           <div className="space-y-2">
             <Label>Material Type</Label>
             <Controller
-              name="material_type"
+              name="material_types"
               control={control}
               render={({ field }) => (
                 <Select
@@ -343,23 +343,23 @@ export function MetadataForm({
                 </Select>
               )}
             />
-            {errors.material_type && (
-              <p className="text-sm text-destructive">{errors.material_type.message}</p>
+            {errors.material_types && (
+              <p className="text-sm text-destructive">{errors.material_types.message}</p>
             )}
           </div>
 
           {/* Custom Material Type - only show when "Other" is selected */}
           {materialType === 'Other' && (
             <div className="space-y-2">
-              <Label htmlFor="material_type_custom">Custom Material Type</Label>
+              <Label htmlFor="material_types_custom">Custom Material Type</Label>
               <Input
-                id="material_type_custom"
-                {...register('material_type_custom')}
+                id="material_types_custom"
+                {...register('material_types_custom')}
                 placeholder="e.g., Whey Protein, Magnesium, etc."
                 disabled={isLoading}
               />
-              {errors.material_type_custom && (
-                <p className="text-sm text-destructive">{errors.material_type_custom.message}</p>
+              {errors.material_types_custom && (
+                <p className="text-sm text-destructive">{errors.material_types_custom.message}</p>
               )}
             </div>
           )}

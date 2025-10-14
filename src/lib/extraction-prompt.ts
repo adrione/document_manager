@@ -38,8 +38,8 @@ export async function buildExtractionPrompt(
   "material_types_custom": ["string array - custom materials not in the enum above"],
   "document_type": "study" | "overview" | "guideline" | "news" | "other",
   "title": "string (1-200 characters)",
-  "year": number (1900-2100),
-  "relevant_segments": ["seniors_55" | "women_30_55" | "knowledge_workers" | "athletes" | "post_menopause"],
+  "year": number | null (1900-2100, or null if not found),
+  "relevant_segments": ["seniors_55" | "women_30_55" | "knowledge_workers" | "athletes" | "post_menopause" | "young_adults_18_25" | "college_students"],
   "relevant_segments_custom": ["string array - additional population groups"],
   "topics": ["cognitive" | "muscle" | "bone_health" | "fatigue" | "metabolism" | "safety"],
   "topics_custom": ["string array - additional health areas"],
@@ -84,12 +84,22 @@ ${formatValueList(segments)}
    - relevant_segments_custom: Max 10 items
    - De-duplicate: Don't repeat values across enum and custom arrays
 
-4. **Data Quality**
+4. **Segment Selection Guidelines**
+   - "young_adults_18_25": Studies with participants aged 18-25, college-aged adults
+   - "college_students": University/academic-based research, student populations
+   - "athletes": Sports performance studies, athletic populations
+   - "seniors_55": Studies with participants 55+ years old
+   - "women_30_55": Women-specific studies aged 30-55
+   - "knowledge_workers": Office workers, cognitive workers, professionals
+   - "post_menopause": Post-menopausal women studies
+
+5. **Data Quality**
    - Extract year from publication date, DOI, or references
+   - If no clear publication year is found, set year to null
    - For title: Use main document title or create descriptive one (50-150 chars ideal)
    - For is_core_reference: true if comprehensive meta-analysis, authoritative guideline, or foundational study
 
-5. **Return Format**
+6. **Return Format**
    - ONLY valid JSON, no markdown, no explanations
    - Use double quotes for all strings
    - Arrays must contain valid enum values or strings matching the format above
@@ -153,6 +163,48 @@ ${
   "relevant_segments": ["athletes"],
   "topics": ["fatigue", "bone_health"],
   "topics_custom": ["Joint Health"],
+  "is_core_reference": false
+}
+\`\`\`
+
+**Example 5: College-aged participants study**
+\`\`\`json
+{
+  "material_types": ["Creatine"],
+  "document_type": "study",
+  "title": "Creatine Supplementation and Cognitive Performance in College-Aged Adults",
+  "year": 2025,
+  "relevant_segments": ["young_adults_18_25"],
+  "topics": ["cognitive"],
+  "topics_custom": ["Reaction Time", "Executive Function"],
+  "is_core_reference": false
+}
+\`\`\`
+
+**Example 6: University-based research**
+\`\`\`json
+{
+  "material_types": ["HMB"],
+  "document_type": "study",
+  "title": "HMB Effects on Academic Performance in University Students",
+  "year": 2024,
+  "relevant_segments": ["college_students"],
+  "topics": ["cognitive", "fatigue"],
+  "topics_custom": ["Academic Performance", "Study Focus"],
+  "is_core_reference": false
+}
+\`\`\`
+
+**Example 7: Document without clear publication year**
+\`\`\`json
+{
+  "material_types": ["Creatine"],
+  "document_type": "study",
+  "title": "Cognitive Effects of Creatine in Athletic Performance",
+  "year": null,
+  "relevant_segments": ["athletes"],
+  "topics": ["cognitive", "muscle"],
+  "topics_custom": ["Athletic Performance"],
   "is_core_reference": false
 }
 \`\`\`

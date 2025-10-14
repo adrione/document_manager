@@ -12,7 +12,7 @@ export async function GET(
   try {
     // Check authentication
     const session = await auth();
-    if (!session) {
+    if (!session || !session.user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
@@ -98,7 +98,7 @@ export async function GET(
           const extractionResult = await openaiClient.extractMetadata(jobStatus.markdown, user.id);
 
           if (extractionResult.success) {
-            // Update document with extracted metadata
+            // Update document with extracted metadata and cleaned markdown
             await prisma.document.update({
               where: { id: document.id },
               data: {
@@ -112,6 +112,7 @@ export async function GET(
                 topics: JSON.stringify(extractionResult.metadata.topics),
                 topicsCustom: extractionResult.metadata.topics_custom ? JSON.stringify(extractionResult.metadata.topics_custom) : null,
                 isCoreReference: extractionResult.metadata.is_core_reference,
+                markdownCleaned: extractionResult.cleanedMarkdown, // Store cleaned markdown
                 status: 'METADATA_EXTRACTED',
                 updatedAt: new Date()
               }

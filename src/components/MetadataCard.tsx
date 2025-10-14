@@ -2,7 +2,6 @@
 
 import React from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Edit, Download, FileText } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -110,7 +109,7 @@ export function MetadataCard({
           <div className="grid grid-cols-2 gap-4">
             <div>
               <h3 className="text-sm font-medium text-muted-foreground mb-1">Year</h3>
-              <p className="text-sm">{metadata.year || 'Unknown'}</p>
+              <p className="text-sm">{metadata.year ?? 'Unknown'}</p>
             </div>
             <div>
               <h3 className="text-sm font-medium text-muted-foreground mb-1">Core Reference</h3>
@@ -126,14 +125,16 @@ export function MetadataCard({
           <div>
             <h3 className="text-sm font-medium text-muted-foreground mb-2">Material Type</h3>
             <div className="flex flex-wrap gap-1.5">
-              <BadgeComponent variant={getVariantForMaterial(metadata.material_type)}>
-                {metadata.material_type}
-              </BadgeComponent>
-              {metadata.material_type_custom && (
-                <BadgeComponent variant="default" className="bg-blue-100 text-blue-800 border-blue-200">
-                  {metadata.material_type_custom}
+              {metadata.material_types?.map((material, index) => (
+                <BadgeComponent key={index} variant={getVariantForMaterial(material)}>
+                  {material}
                 </BadgeComponent>
-              )}
+              ))}
+              {metadata.material_types_custom?.map((material, index) => (
+                <BadgeComponent key={`custom-${index}`} variant="default" className="bg-blue-100 text-blue-800 border-blue-200">
+                  {material}
+                </BadgeComponent>
+              ))}
             </div>
           </div>
           

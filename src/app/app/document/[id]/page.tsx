@@ -4,10 +4,9 @@ import React, { useState, useEffect, use } from 'react';
 import { useRouter } from 'next/navigation';
 import { MarkdownPreview } from '@/components/MarkdownPreview';
 import { MetadataCard } from '@/components/MetadataCard';
-import { MetadataForm } from '@/components/MetadataForm';
 import { DriveStatus } from '@/components/DriveStatus';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { 
@@ -23,13 +22,13 @@ import {
   RefreshCw
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import type { Metadata, SaveMdResponse, ExtractMetadataResponse } from '@/lib/schemas';
 
 interface DocumentData {
   id: string;
   filename: string;
   originalFilename: string;
   markdown: string;
+  markdownCleaned?: string;  // Cleaned version of markdown
   status: string;
   materialTypes?: string;        // JSON array of enum materials
   materialTypesCustom?: string;  // JSON array of custom materials
@@ -57,7 +56,7 @@ export default function DocumentPage({ params }: { params: Promise<{ id: string 
   const { id } = use(params);
   
   const [document, setDocument] = useState<DocumentData | null>(null);
-  const [activeTab, setActiveTab] = useState<'preview' | 'metadata' | 'activity'>('preview');
+  const [activeTab, setActiveTab] = useState<'preview' | 'cleaned' | 'metadata' | 'activity'>('preview');
   const [loading, setLoading] = useState(true);
   const [processing, setProcessing] = useState({
     isParsing: false,
@@ -91,10 +90,10 @@ export default function DocumentPage({ params }: { params: Promise<{ id: string 
         filename: data.document.originalFilename,
         hasMarkdown: !!data.document.markdown,
         markdownLength: data.document.markdown?.length || 0,
-        hasMetadata: !!(data.document.title || data.document.materialType),
+        hasMetadata: !!(data.document.title || data.document.materialTypes),
         jobId: data.document.jobId,
         title: data.document.title || 'No title',
-        materialType: data.document.materialType || 'No material type'
+        materialTypes: data.document.materialTypes || 'No material type'
       });
       
       // Log status transitions
@@ -109,7 +108,7 @@ export default function DocumentPage({ params }: { params: Promise<{ id: string 
           console.log('🎉 Automatic metadata extraction completed successfully!');
           console.log('📋 Extracted metadata:', {
             title: data.document.title,
-            materialType: data.document.materialType,
+            materialTypes: data.document.materialTypes,
             documentType: data.document.documentType,
             year: data.document.year
           });
@@ -228,7 +227,7 @@ export default function DocumentPage({ params }: { params: Promise<{ id: string 
         throw new Error(error.error || 'Failed to extract metadata');
       }
 
-      const result: ExtractMetadataResponse = await response.json();
+      await response.json();
 
       // Refresh document data to show updated metadata
       await fetchDocument();
@@ -266,15 +265,13 @@ export default function DocumentPage({ params }: { params: Promise<{ id: string 
     setProcessing(prev => ({ ...prev, isSaving: true }));
 
     try {
-      const response = await fetch('/api/save-md', {
+      const response = await fetch('/api/save-both-versions', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          documentId: id,
-          markdown: document.markdown,
-          filename: document.filename
+          documentId: id
         }),
       });
 
@@ -283,18 +280,22 @@ export default function DocumentPage({ params }: { params: Promise<{ id: string 
         throw new Error(error.error || 'Failed to save to local storage');
       }
 
-      const result: SaveMdResponse = await response.json();
+      const result = await response.json();
 
-      // Update document state
+      // Update document state to show as saved
       setDocument(prev => prev ? {
         ...prev,
-        driveFileId: result.driveFileId,
-        driveWebViewLink: result.driveWebViewLink
+        driveFileId: `saved-${Date.now()}`, // Mark as saved
+        driveWebViewLink: 'file://documents/' // Generic path
       } : null);
+
+      const savedVersions = [];
+      if (result.saved.original) savedVersions.push('original');
+      if (result.saved.cleaned) savedVersions.push('cleaned');
 
       toast({
         title: "Saved to local storage",
-        description: "Document has been successfully saved to the documents folder."
+        description: `Document versions saved: ${savedVersions.join(' and ')} → /documents/`
       });
 
     } catch (error) {
@@ -353,6 +354,7 @@ export default function DocumentPage({ params }: { params: Promise<{ id: string 
 
   useEffect(() => {
     fetchDocument();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
   // Periodic refresh to catch metadata extraction completion
@@ -365,7 +367,7 @@ export default function DocumentPage({ params }: { params: Promise<{ id: string 
         hasMarkdown: !!document.markdown,
         markdownLength: document.markdown?.length || 0,
         title: document.title,
-        materialType: document.materialType
+        materialTypes: document.materialTypes
       });
       
       let checkCount = 0;
@@ -388,7 +390,7 @@ export default function DocumentPage({ params }: { params: Promise<{ id: string 
         if (document.status === 'METADATA_EXTRACTED') {
           console.log(`✅ Metadata extraction completed! Document now has:`, {
             title: document.title,
-            materialType: document.materialType,
+            materialTypes: document.materialTypes,
             documentType: document.documentType,
             year: document.year
           });
@@ -408,6 +410,7 @@ export default function DocumentPage({ params }: { params: Promise<{ id: string 
         clearInterval(interval);
       };
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [document?.status]);
 
   if (loading) {
@@ -516,10 +519,14 @@ export default function DocumentPage({ params }: { params: Promise<{ id: string 
 
         {/* Tabs */}
         <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as typeof activeTab)} className="space-y-6">
-          <TabsList className="grid w-full grid-cols-3">
+          <TabsList className="grid w-full grid-cols-4">
             <TabsTrigger value="preview" className="flex items-center gap-2">
               <FileText className="h-4 w-4" />
               Preview
+            </TabsTrigger>
+            <TabsTrigger value="cleaned" className="flex items-center gap-2">
+              <CheckCircle className="h-4 w-4" />
+              Cleaned
             </TabsTrigger>
             <TabsTrigger value="metadata" className="flex items-center gap-2">
               <Database className="h-4 w-4" />
@@ -561,6 +568,47 @@ export default function DocumentPage({ params }: { params: Promise<{ id: string 
             )}
           </TabsContent>
 
+          <TabsContent value="cleaned" className="space-y-6">
+            {document.markdownCleaned ? (
+              <MarkdownPreview 
+                markdown={document.markdownCleaned}
+                filename={document.originalFilename}
+              />
+            ) : document.markdown ? (
+              <Card>
+                <CardContent className="flex flex-col items-center justify-center py-12">
+                  <CheckCircle className="h-12 w-12 text-muted-foreground mb-4" />
+                  <h3 className="text-lg font-medium mb-2">Cleaned Version Not Available</h3>
+                  <p className="text-muted-foreground text-center max-w-md">
+                    This document was processed before the cleaning feature was implemented. 
+                    The cleaned version will be available for newly uploaded documents.
+                  </p>
+                </CardContent>
+              </Card>
+            ) : (
+              <Card>
+                <CardContent className="flex flex-col items-center justify-center py-12">
+                  <FileText className="h-12 w-12 text-muted-foreground mb-4" />
+                  <h3 className="text-lg font-medium mb-2">
+                    {processing.isParsing ? "Processing Document..." : "Content Not Available"}
+                  </h3>
+                  <p className="text-muted-foreground text-center max-w-md">
+                    {processing.isParsing 
+                      ? "Your document is being processed and cleaned. This may take a few minutes."
+                      : "The document content is not yet available. Please wait for processing to complete."
+                    }
+                  </p>
+                  {processing.isParsing && (
+                    <div className="mt-4 flex items-center gap-2 text-sm text-muted-foreground">
+                      <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-primary" />
+                      Processing...
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            )}
+          </TabsContent>
+
           <TabsContent value="metadata" className="space-y-6">
             {document.materialTypes || document.materialTypesCustom || document.documentType || document.title ? (
               <MetadataCard 
@@ -569,7 +617,7 @@ export default function DocumentPage({ params }: { params: Promise<{ id: string 
                   material_types_custom: document.materialTypesCustom ? JSON.parse(document.materialTypesCustom) : undefined,
                   document_type: document.documentType as 'study' | 'overview' | 'guideline' | 'news' | 'other',
                   title: document.title || '',
-                  year: document.year || new Date().getFullYear(),
+                  year: document.year,
                   relevant_segments: document.relevantSegments ? JSON.parse(document.relevantSegments) : [] as unknown[],
                   relevant_segments_custom: document.relevantSegmentsCustom ? JSON.parse(document.relevantSegmentsCustom) : undefined,
                   topics: document.topics ? JSON.parse(document.topics) : [] as unknown[],

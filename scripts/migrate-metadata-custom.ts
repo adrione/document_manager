@@ -17,7 +17,7 @@ async function migrateMetadataCustom() {
     const documents = await prisma.document.findMany({
       select: {
         id: true,
-        materialTypeCustom: true,
+        materialTypesCustom: true,
         topicsCustom: true,
         relevantSegmentsCustom: true,
         title: true
@@ -51,9 +51,9 @@ async function migrateMetadataCustom() {
       console.log(`📋 Processing document: ${doc.title || doc.id}`);
 
       // Process material type custom
-      if (doc.materialTypeCustom) {
-        materialCounts.set(doc.materialTypeCustom, (materialCounts.get(doc.materialTypeCustom) || 0) + 1);
-        console.log(`  📝 Material: "${doc.materialTypeCustom}"`);
+      if (doc.materialTypesCustom) {
+        materialCounts.set(doc.materialTypesCustom, (materialCounts.get(doc.materialTypesCustom) || 0) + 1);
+        console.log(`  📝 Material: "${doc.materialTypesCustom}"`);
       }
 
       // Process topics custom

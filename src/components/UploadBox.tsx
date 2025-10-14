@@ -2,7 +2,7 @@
 
 import React, { useCallback, useState } from 'react';
 import { useDropzone } from 'react-dropzone';
-import { Upload, FileText, X, AlertCircle } from 'lucide-react';
+import { Upload, FileText, AlertCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
@@ -59,7 +59,7 @@ export function UploadBox({ onFileSelect, isLoading, disabled, className }: Uplo
       });
 
       onFileSelect(file, base64);
-    } catch (error) {
+    } catch {
       toast({
         title: "Upload error",
         description: "Failed to process the file. Please try again.",
@@ -81,13 +81,6 @@ export function UploadBox({ onFileSelect, isLoading, disabled, className }: Uplo
     noKeyboard: false
   });
 
-  const formatFileSize = (bytes: number) => {
-    if (bytes === 0) return '0 Bytes';
-    const k = 1024;
-    const sizes = ['Bytes', 'KB', 'MB', 'GB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
-  };
 
   return (
     <Card className={cn("w-full", className)}>

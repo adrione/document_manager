@@ -11,7 +11,7 @@ export async function POST(request: NextRequest) {
   try {
     // Check authentication
     const session = await auth();
-    if (!session) {
+    if (!session || !session.user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
@@ -56,6 +56,9 @@ export async function POST(request: NextRequest) {
     }
 
     // Validate markdown size (limit to 10MB)
+    if (!markdown) {
+      return NextResponse.json({ error: 'Markdown content is required' }, { status: 400 });
+    }
     const markdownSize = Buffer.byteLength(markdown, 'utf8');
     const maxSize = 10 * 1024 * 1024; // 10MB
     
@@ -71,6 +74,7 @@ export async function POST(request: NextRequest) {
     const result = await storageClient.saveMarkdown({
       markdown: contentToSave,
       filename: filenameToUse || `document-${Date.now()}`
+      // No subfolder specified for backward compatibility - saves to root /documents
     });
 
     // Update document record with save information

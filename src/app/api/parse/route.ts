@@ -11,7 +11,7 @@ export async function POST(request: NextRequest) {
   try {
     // Check authentication
     const session = await auth();
-    if (!session) {
+    if (!session || !session.user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
@@ -63,7 +63,7 @@ export async function POST(request: NextRequest) {
         originalFilename: filename,
         markdown: '',
         status: 'UPLOADED',
-        userId: session.user.id
+        userId: session.user.id!
       }
     });
 

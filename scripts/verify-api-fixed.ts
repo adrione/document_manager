@@ -51,7 +51,7 @@ async function verifyAPIFixed() {
       await prisma.document.findMany({
         select: {
           id: true,
-          // @ts-ignore - Testing that this would fail
+          // @ts-expect-error - Testing that this would fail
           materialType: true  // This should cause an error
         }
       });

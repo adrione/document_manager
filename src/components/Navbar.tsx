@@ -6,7 +6,6 @@ import { useSession, signOut } from 'next-auth/react';
 import { Button } from '@/components/ui/button';
 import { 
   FileText, 
-  Upload, 
   Settings, 
   User, 
   LogOut,

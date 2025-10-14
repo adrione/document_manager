@@ -40,7 +40,7 @@ export class QdrantManager {
   }
 
   // TODO: Implement dense embeddings using OpenAI
-  async toDenseEmbeddings(text: string): Promise<number[]> {
+  async toDenseEmbeddings(_: string): Promise<number[]> {
     // Placeholder for OpenAI embeddings
     // Implementation needed:
     // 1. Call OpenAI embeddings API
@@ -50,7 +50,7 @@ export class QdrantManager {
   }
 
   // TODO: Implement sparse embeddings (e.g., SPLADE, BM25)
-  async toSparseEmbeddings(text: string): Promise<Record<string, number>> {
+  async toSparseEmbeddings(_: string): Promise<Record<string, number>> {
     // Placeholder for sparse embeddings
     // Implementation needed:
     // 1. Tokenize text
@@ -79,7 +79,7 @@ export class QdrantManager {
   }
 
   // TODO: Upsert document to Qdrant collection
-  async upsertDocument(doc: QdrantDocument): Promise<void> {
+  async upsertDocument(_: QdrantDocument): Promise<void> {
     if (!this.client) {
       throw new Error('Qdrant client not initialized. Set QDRANT_URL environment variable.');
     }
@@ -93,8 +93,8 @@ export class QdrantManager {
 
   // TODO: Search documents using hybrid search
   async searchDocuments(
-    query: string,
-    options: {
+    _query: string,
+    _: {
       limit?: number;
       threshold?: number;
       filters?: Record<string, unknown>;
@@ -129,7 +129,7 @@ export class QdrantManager {
   }
 
   // TODO: Delete document from collection
-  async deleteDocument(id: string): Promise<void> {
+  async deleteDocument(_: string): Promise<void> {
     if (!this.client) {
       throw new Error('Qdrant client not initialized');
     }

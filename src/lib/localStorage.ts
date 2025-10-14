@@ -16,27 +16,35 @@ export class LocalStorageClient {
 
   async saveMarkdown({ 
     markdown, 
-    filename 
+    filename,
+    subfolder
   }: { 
     markdown: string; 
-    filename: string; 
+    filename: string;
+    subfolder?: string;
   }): Promise<LocalStorageResponse> {
     try {
-      console.log(`📁 Saving markdown file "${filename}" to local storage...`);
+      const folderPath = subfolder ? `${subfolder}/${filename}` : filename;
+      console.log(`📁 Saving markdown file "${folderPath}" to local storage...`);
 
-      // Ensure documents directory exists
-      await this.ensureDocumentsDir();
+      // Determine the target directory
+      const targetDir = subfolder 
+        ? path.join(this.documentsDir, subfolder)
+        : this.documentsDir;
+
+      // Ensure target directory exists
+      await this.ensureDirectoryExists(targetDir);
 
       // Create a safe filename with .md extension
       const baseFilename = filename.replace(/\.[^/.]+$/, ''); // Remove existing extension
       const mdFilename = `${baseFilename}.md`;
       const safeFilename = this.sanitizeFilename(mdFilename);
-      const filePath = path.join(this.documentsDir, safeFilename);
+      const filePath = path.join(targetDir, safeFilename);
 
       // Write the markdown file
       await fs.writeFile(filePath, markdown, 'utf-8');
 
-      console.log(`✅ File saved successfully: ${safeFilename}`);
+      console.log(`✅ File saved successfully: ${folderPath} → ${safeFilename}`);
 
       return {
         filePath: filePath,
@@ -51,8 +59,7 @@ export class LocalStorageClient {
 
   async uploadFileFromBuffer({
     fileBuffer,
-    fileName,
-    mimeType
+    fileName
   }: {
     fileBuffer: Buffer;
     fileName: string;
@@ -109,12 +116,16 @@ export class LocalStorageClient {
   }
 
   private async ensureDocumentsDir(): Promise<void> {
+    await this.ensureDirectoryExists(this.documentsDir);
+  }
+
+  private async ensureDirectoryExists(dirPath: string): Promise<void> {
     try {
-      await fs.access(this.documentsDir);
+      await fs.access(dirPath);
     } catch {
       // Directory doesn't exist, create it
-      await fs.mkdir(this.documentsDir, { recursive: true });
-      console.log(`📂 Created documents directory: ${this.documentsDir}`);
+      await fs.mkdir(dirPath, { recursive: true });
+      console.log(`📂 Created directory: ${dirPath}`);
     }
   }
 

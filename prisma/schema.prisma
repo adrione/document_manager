@@ -65,6 +65,7 @@ model Document {
   filename          String
   originalFilename  String
   markdown          String      @default("")
+  markdownCleaned   String?     // Cleaned version of markdown (after removing noise sections)
   
   // Google Drive info
   driveFileId       String?

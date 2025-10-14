@@ -28,8 +28,8 @@ async function migrateMaterialsToArrays() {
       console.log(`📋 Processing: ${doc.title}`);
       console.log(`  Current: materialType="${doc.materialType}", materialTypeCustom="${doc.materialTypeCustom}"`);
       
-      let materialTypes: string[] = [];
-      let materialTypesCustom: string[] = [];
+      const materialTypes: string[] = [];
+      const materialTypesCustom: string[] = [];
 
       // Handle materialType (enum values)
       if (doc.materialType && doc.materialType !== 'Other') {

@@ -3,9 +3,11 @@ import { auth } from '@/lib/auth';
 import { getOpenAIClient } from '@/lib/openai';
 import { ExtractMetadataRequestSchema, ExtractMetadataResponseSchema, MetadataSchema } from '@/lib/schemas';
 import { validateApiResponse } from '@/lib/zodUtils';
-import { normalizeValue, normalizeArray } from '@/lib/normalization';
+import { normalizeArray } from '@/lib/normalization';
 import { getExistingCustomValues } from '@/lib/dynamic-values';
-// Note: Prisma client is used indirectly through getExistingCustomValues
+import { PrismaClient } from '@prisma/client';
+
+const prisma = new PrismaClient();
 
 export async function POST(request: NextRequest) {
   try {
@@ -100,15 +102,15 @@ export async function POST(request: NextRequest) {
       segmentsChanged: false
     };
 
-    // Normalize material_type_custom
-    if (normalizedExtraction.material_type_custom) {
-      const original = normalizedExtraction.material_type_custom;
-      normalizedExtraction.material_type_custom = normalizeValue(
-        normalizedExtraction.material_type_custom,
+    // Normalize material_types_custom
+    if (normalizedExtraction.material_types_custom) {
+      const original = normalizedExtraction.material_types_custom;
+      normalizedExtraction.material_types_custom = normalizeArray(
+        normalizedExtraction.material_types_custom,
         existingValues.materials,
         { threshold: 0.35, logMatches: true }
       );
-      normalizationReport.materialChanged = original !== normalizedExtraction.material_type_custom;
+      normalizationReport.materialChanged = original !== normalizedExtraction.material_types_custom;
     }
 
     // Normalize topics_custom
@@ -152,8 +154,8 @@ export async function POST(request: NextRequest) {
 
     // Step 6: Log custom values added
     console.log('📊 Custom values detected:');
-    if (normalizedExtraction.material_type_custom) {
-      console.log(`   🧪 Material: "${normalizedExtraction.material_type_custom}" ${normalizationReport.materialChanged ? '(normalized)' : '(new)'}`);
+    if (normalizedExtraction.material_types_custom) {
+      console.log(`   🧪 Material: "${normalizedExtraction.material_types_custom}" ${normalizationReport.materialChanged ? '(normalized)' : '(new)'}`);
     }
     if (normalizedExtraction.topics_custom && normalizedExtraction.topics_custom.length > 0) {
       console.log(`   📝 Topics: [${normalizedExtraction.topics_custom.map(t => `"${t}"`).join(', ')}] ${normalizationReport.topicsChanged ? '(normalized)' : '(new)'}`);
@@ -169,8 +171,8 @@ export async function POST(request: NextRequest) {
       where: { id: documentId },
       data: {
         title: normalizedExtraction.title,
-        materialType: normalizedExtraction.material_type,
-        materialTypeCustom: normalizedExtraction.material_type_custom,
+        materialTypes: JSON.stringify(normalizedExtraction.material_types),
+        materialTypesCustom: normalizedExtraction.material_types_custom ? JSON.stringify(normalizedExtraction.material_types_custom) : null,
         documentType: normalizedExtraction.document_type,
         year: normalizedExtraction.year,
         relevantSegments: JSON.stringify(normalizedExtraction.relevant_segments),

@@ -22,7 +22,9 @@ export const RelevantSegmentSchema = z.enum([
   "women_30_55",
   "knowledge_workers", 
   "athletes",
-  "post_menopause"
+  "post_menopause",
+  "young_adults_18_25",    // For college-aged participants (18-25 years)
+  "college_students"       // For academic/university-based studies
 ]);
 
 // Topics enum
@@ -52,7 +54,9 @@ export const MetadataSchema = z.object({
     .number()
     .int("Year must be an integer")
     .min(1900, "Year must be after 1900")
-    .max(2100, "Year must be before 2100"),
+    .max(2100, "Year must be before 2100")
+    .nullable()
+    .optional(),
   relevant_segments: z.array(RelevantSegmentSchema).min(1, "At least one segment required"),
   relevant_segments_custom: z.array(customValueString).max(10).optional(),
   topics: z.array(TopicSchema).min(1, "At least one topic required"), 

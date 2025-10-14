@@ -27,14 +27,16 @@ interface LlamaWebhookPayload {
 // Webhook results are now stored directly in the database
 
 export async function POST(request: NextRequest) {
+  let jobId: string | null = null;
+  
   try {
     const payload: LlamaWebhookPayload = await request.json();
     
     // Get job ID from payload, URL params, or headers
     const url = new URL(request.url);
-    const jobId = payload.job_id || 
-                  url.searchParams.get('job_id') || 
-                  request.headers.get('x-job-id');
+    jobId = payload.job_id || 
+            url.searchParams.get('job_id') || 
+            request.headers.get('x-job-id');
     
     if (!jobId) {
       console.error('Webhook missing job ID', payload);
@@ -104,7 +106,7 @@ export async function POST(request: NextRequest) {
       const extractionResult = await openaiClient.extractMetadata(markdown, user.id);
 
       if (extractionResult.success) {
-        // Update document with extracted metadata
+        // Update document with extracted metadata and cleaned markdown
         await prisma.document.update({
           where: { id: document.id },
           data: {
@@ -118,12 +120,55 @@ export async function POST(request: NextRequest) {
             topics: JSON.stringify(extractionResult.metadata.topics),
             topicsCustom: extractionResult.metadata.topics_custom ? JSON.stringify(extractionResult.metadata.topics_custom) : null,
             isCoreReference: extractionResult.metadata.is_core_reference,
+            markdownCleaned: extractionResult.cleanedMarkdown, // Store cleaned markdown
             status: 'METADATA_EXTRACTED',
             updatedAt: new Date()
           }
         });
 
         console.log(`✅ Metadata automatically extracted for document ${document.id}: "${extractionResult.metadata.title}"`);
+
+        // Automatically save both versions to local storage
+        console.log(`💾 Auto-saving original and cleaned markdown versions...`);
+        try {
+          const { getLocalStorageClient } = await import('@/lib/localStorage');
+          const storageClient = getLocalStorageClient();
+          
+          const filename = document.filename || document.originalFilename || `document-${Date.now()}`;
+          const savePromises = [];
+          
+          // Save original markdown
+          if (markdown && markdown.trim().length > 0) {
+            savePromises.push(
+              storageClient.saveMarkdown({
+                markdown: markdown,
+                filename: filename,
+                subfolder: 'original'
+              }).then(() => console.log(`📄 Original markdown saved to /documents/original/`))
+               .catch((error) => console.error(`❌ Failed to save original:`, error))
+            );
+          }
+          
+          // Save cleaned markdown  
+          if (extractionResult.cleanedMarkdown && extractionResult.cleanedMarkdown.trim().length > 0) {
+            savePromises.push(
+              storageClient.saveMarkdown({
+                markdown: extractionResult.cleanedMarkdown,
+                filename: filename,
+                subfolder: 'cleaned' 
+              }).then(() => console.log(`🧹 Cleaned markdown saved to /documents/cleaned/`))
+               .catch((error) => console.error(`❌ Failed to save cleaned:`, error))
+            );
+          }
+          
+          // Wait for all saves to complete
+          await Promise.all(savePromises);
+          console.log(`✅ Auto-save completed for document ${document.id}`);
+          
+        } catch (autoSaveError) {
+          console.error(`❌ Auto-save failed for document ${document.id}:`, autoSaveError);
+          // Don't fail the extraction if auto-save fails
+        }
 
         // Update metadata_custom table with new values
         console.log(`🔄 Updating metadata_custom table with new values...`);

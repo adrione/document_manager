@@ -1,13 +1,12 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { 
-  Upload, 
   FileText, 
   Database, 
   Search,
@@ -17,7 +16,6 @@ import {
   Clock,
   AlertCircle,
   Bot,
-  Download,
   RefreshCw,
   Plus
 } from 'lucide-react';
@@ -77,7 +75,7 @@ export default function DocumentsPage() {
   });
 
   // Fetch documents
-  const fetchDocuments = async (refresh = false) => {
+  const fetchDocuments = useCallback(async (refresh = false) => {
     try {
       if (refresh) setRefreshing(true);
       
@@ -108,7 +106,7 @@ export default function DocumentsPage() {
       setLoading(false);
       setRefreshing(false);
     }
-  };
+  }, [filters.search, filters.status, filters.materialTypes, pagination.page, pagination.limit, toast]);
 
   // Handle filter changes
   const handleFilterChange = (newFilters: Partial<Filters>) => {
@@ -173,7 +171,7 @@ export default function DocumentsPage() {
 
   useEffect(() => {
     fetchDocuments();
-  }, [filters, pagination.page]);
+  }, [fetchDocuments]);
 
   return (
     <div className="min-h-screen bg-background">

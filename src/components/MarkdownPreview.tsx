@@ -3,7 +3,6 @@
 import React from 'react';
 import ReactMarkdown from 'react-markdown';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
-import { oneDark } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Copy, Download, Printer } from 'lucide-react';
@@ -32,7 +31,7 @@ export function MarkdownPreview({
         title: "Copied to clipboard",
         description: "Markdown content has been copied to your clipboard."
       });
-    } catch (error) {
+    } catch {
       toast({
         title: "Copy failed",
         description: "Unable to copy to clipboard. Please try again.",
@@ -57,7 +56,7 @@ export function MarkdownPreview({
         title: "Download started",
         description: "Your markdown file is being downloaded."
       });
-    } catch (error) {
+    } catch {
       toast({
         title: "Download failed",
         description: "Unable to download the file. Please try again.",
@@ -96,7 +95,7 @@ export function MarkdownPreview({
       `);
       printWindow.document.close();
       printWindow.print();
-    } catch (error) {
+    } catch {
       toast({
         title: "Print failed",
         description: "Unable to open print dialog. Please try again.",
@@ -148,7 +147,8 @@ export function MarkdownPreview({
                   const isInline = !match; // If no language match, treat as inline
 
                   // Filter out problematic props for SyntaxHighlighter
-                  const { ref, style, ...safeProps } = props;
+                  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+                  const { ref: _ref, style: _style, ...safeProps } = props;
 
                   return !isInline && language ? (
                     <SyntaxHighlighter
