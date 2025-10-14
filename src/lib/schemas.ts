@@ -1,11 +1,10 @@
 import { z } from "zod";
 
-// Material types enum
+// Material types enum (individual materials, no "Other" needed)
 export const MaterialTypeSchema = z.enum([
   "Creatine",
   "HMB", 
-  "Beta-Alanine",
-  "Other"
+  "Beta-Alanine"
 ]);
 
 // Document types enum
@@ -44,49 +43,22 @@ const customValueString = z
   .max(60, 'Custom value too long')
   .regex(/^[A-Za-z0-9\s\-/()]+$/, 'Invalid characters in custom value');
 
-export const MetadataSchema = z
-  .object({
-    material_type: MaterialTypeSchema,
-    material_type_custom: customValueString.optional(),
-    document_type: DocumentTypeSchema,
-    title: z.string().min(1, "Title is required").max(200, "Title too long"),
-    year: z.coerce
-      .number()
-      .int("Year must be an integer")
-      .min(1900, "Year must be after 1900")
-      .max(2100, "Year must be before 2100"),
-    relevant_segments: z.array(RelevantSegmentSchema).min(1, "At least one segment required"),
-    relevant_segments_custom: z.array(customValueString).max(10).optional(),
-    topics: z.array(TopicSchema).min(1, "At least one topic required"), 
-    topics_custom: z.array(customValueString).max(20).optional(),
-    is_core_reference: z.coerce.boolean()
-  })
-  .refine(
-    data => {
-      // Rule: material_type_custom required if material_type === "Other"
-      if (data.material_type === 'Other') {
-        return !!data.material_type_custom;
-      }
-      return true;
-    },
-    {
-      message: 'material_type_custom is required when material_type is "Other"',
-      path: ['material_type_custom']
-    }
-  )
-  .refine(
-    data => {
-      // Rule: material_type_custom should NOT exist if material_type !== "Other"
-      if (data.material_type !== 'Other' && data.material_type_custom) {
-        return false;
-      }
-      return true;
-    },
-    {
-      message: 'material_type_custom should only be provided when material_type is "Other"',
-      path: ['material_type_custom']
-    }
-  );
+export const MetadataSchema = z.object({
+  material_types: z.array(MaterialTypeSchema).min(1, "At least one material required"),
+  material_types_custom: z.array(customValueString).max(10).optional(),
+  document_type: DocumentTypeSchema,
+  title: z.string().min(1, "Title is required").max(200, "Title too long"),
+  year: z.coerce
+    .number()
+    .int("Year must be an integer")
+    .min(1900, "Year must be after 1900")
+    .max(2100, "Year must be before 2100"),
+  relevant_segments: z.array(RelevantSegmentSchema).min(1, "At least one segment required"),
+  relevant_segments_custom: z.array(customValueString).max(10).optional(),
+  topics: z.array(TopicSchema).min(1, "At least one topic required"), 
+  topics_custom: z.array(customValueString).max(20).optional(),
+  is_core_reference: z.coerce.boolean()
+});
 
 // Type exports
 export type MaterialType = z.infer<typeof MaterialTypeSchema>;

@@ -109,8 +109,8 @@ export async function POST(request: NextRequest) {
           where: { id: document.id },
           data: {
             title: extractionResult.metadata.title,
-            materialType: extractionResult.metadata.material_type,
-            materialTypeCustom: extractionResult.metadata.material_type_custom,
+            materialTypes: JSON.stringify(extractionResult.metadata.material_types),
+            materialTypesCustom: extractionResult.metadata.material_types_custom ? JSON.stringify(extractionResult.metadata.material_types_custom) : null,
             documentType: extractionResult.metadata.document_type,
             year: extractionResult.metadata.year,
             relevantSegments: JSON.stringify(extractionResult.metadata.relevant_segments),
@@ -124,6 +124,52 @@ export async function POST(request: NextRequest) {
         });
 
         console.log(`✅ Metadata automatically extracted for document ${document.id}: "${extractionResult.metadata.title}"`);
+
+        // Update metadata_custom table with new values
+        console.log(`🔄 Updating metadata_custom table with new values...`);
+        
+        try {
+          const { processMetadataMaterials, upsertCustomMetadata, getCustomTypeCounts } = await import('@/lib/dynamic-values');
+          
+          // Update materials (both enum and custom)
+          await processMetadataMaterials(
+            extractionResult.metadata.material_types,
+            extractionResult.metadata.material_types_custom
+          );
+          
+          // Log materials
+          if (extractionResult.metadata.material_types && extractionResult.metadata.material_types.length > 0) {
+            console.log(`📝 Materials (enum): [${extractionResult.metadata.material_types.join(', ')}]`);
+          }
+          if (extractionResult.metadata.material_types_custom && extractionResult.metadata.material_types_custom.length > 0) {
+            console.log(`📝 Materials (custom): [${extractionResult.metadata.material_types_custom.join(', ')}]`);
+          }
+          
+          // Update topics custom
+          if (extractionResult.metadata.topics_custom && extractionResult.metadata.topics_custom.length > 0) {
+            for (const topic of extractionResult.metadata.topics_custom) {
+              await upsertCustomMetadata('topic', topic);
+            }
+            console.log(`📝 Topics: [${extractionResult.metadata.topics_custom.join(', ')}]`);
+          }
+          
+          // Update segments custom
+          if (extractionResult.metadata.relevant_segments_custom && extractionResult.metadata.relevant_segments_custom.length > 0) {
+            for (const segment of extractionResult.metadata.relevant_segments_custom) {
+              await upsertCustomMetadata('segment', segment);
+            }
+            console.log(`📝 Segments: [${extractionResult.metadata.relevant_segments_custom.join(', ')}]`);
+          }
+          
+          // Log total counts
+          const counts = await getCustomTypeCounts();
+          console.log(`📊 Total custom values - Materials: ${counts.materials}, Topics: ${counts.topics}, Segments: ${counts.segments}`);
+          
+        } catch (metadataUpdateError) {
+          console.error(`❌ Error updating metadata_custom table:`, metadataUpdateError);
+          // Don't fail the extraction if metadata_custom update fails
+        }
+        
       } else {
         console.error(`❌ Metadata extraction failed for document ${document.id}:`, extractionResult.errors);
         // Keep status as PARSED if metadata extraction fails

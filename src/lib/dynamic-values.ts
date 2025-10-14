@@ -46,7 +46,7 @@ export async function getExistingCustomValues(
     });
 
     return Array.from(counts.entries())
-      .filter(([_, count]) => count >= minOccurrences)
+      .filter(([, count]) => count >= minOccurrences)
       .sort((a, b) => b[1] - a[1])  // Sort by frequency
       .slice(0, topN)
       .map(([value]) => value)
@@ -96,4 +96,109 @@ export async function getCustomValueStats() {
     mostCommonMaterial: values.materials[0] || null,
     mostCommonTopic: values.topics[0] || null
   };
+}
+
+/**
+ * Efficient function to get existing materials from metadata_custom table
+ * Now handles both enum materials (from materialTypes) and custom materials (from materialTypesCustom)
+ */
+export async function getExistingMaterials(options: { topN: number }): Promise<string[]> {
+  const { topN } = options;
+  
+  const results = await prisma.metadataCustom.findMany({
+    where: { customType: 'material' },
+    orderBy: [
+      { count: 'desc' },  // Most frequent first
+      { value: 'asc' }    // Alphabetical for ties
+    ],
+    take: topN,
+    select: { value: true }
+  });
+  
+  return results.map(r => r.value);
+}
+
+/**
+ * Efficient function to get existing topics from metadata_custom table
+ */
+export async function getExistingTopics(options: { topN: number }): Promise<string[]> {
+  const { topN } = options;
+  
+  const results = await prisma.metadataCustom.findMany({
+    where: { customType: 'topic' },
+    orderBy: [
+      { count: 'desc' },  // Most frequent first
+      { value: 'asc' }    // Alphabetical for ties
+    ],
+    take: topN,
+    select: { value: true }
+  });
+  
+  return results.map(r => r.value);
+}
+
+/**
+ * Efficient function to get existing segments from metadata_custom table  
+ */
+export async function getExistingSegments(options: { topN: number }): Promise<string[]> {
+  const { topN } = options;
+  
+  const results = await prisma.metadataCustom.findMany({
+    where: { customType: 'segment' },
+    orderBy: [
+      { count: 'desc' },  // Most frequent first
+      { value: 'asc' }    // Alphabetical for ties
+    ],
+    take: topN,
+    select: { value: true }
+  });
+  
+  return results.map(r => r.value);
+}
+
+/**
+ * Helper function to update or insert custom metadata values
+ */
+export async function upsertCustomMetadata(customType: 'material' | 'topic' | 'segment', value: string): Promise<void> {
+  await prisma.metadataCustom.upsert({
+    where: { customType_value: { customType, value } },
+    update: { count: { increment: 1 }, updatedAt: new Date() },
+    create: { customType, value, count: 1 }
+  });
+}
+
+/**
+ * Process material arrays and update metadata_custom table
+ * Handles both enum materials (materialTypes) and custom materials (materialTypesCustom)
+ */
+export async function processMetadataMaterials(
+  materialTypes?: string[], 
+  materialTypesCustom?: string[]
+): Promise<void> {
+  // Process enum materials (Creatine, HMB, Beta-Alanine)
+  if (materialTypes && materialTypes.length > 0) {
+    for (const material of materialTypes) {
+      await upsertCustomMetadata('material', material);
+    }
+  }
+  
+  // Process custom materials (Whey Protein, Collagen, etc.)
+  if (materialTypesCustom && materialTypesCustom.length > 0) {
+    for (const material of materialTypesCustom) {
+      await upsertCustomMetadata('material', material);
+    }
+  }
+}
+
+/**
+ * Get total counts for each custom type (for console logging)
+ */
+export async function getCustomTypeCounts(): Promise<{ materials: number; topics: number; segments: number }> {
+  const [materials, topics, segments] = await Promise.all([
+    prisma.metadataCustom.count({ where: { customType: 'material' } }),
+    prisma.metadataCustom.count({ where: { customType: 'topic' } }),
+    prisma.metadataCustom.count({ where: { customType: 'segment' } })
+  ]);
+  
+  return { materials, topics, segments };
 }

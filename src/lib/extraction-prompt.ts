@@ -1,4 +1,4 @@
-import { getExistingCustomValues, type ExistingCustomValues } from './dynamic-values';
+import { getExistingMaterials, getExistingTopics, getExistingSegments, getCustomTypeCounts } from './dynamic-values';
 
 interface PromptOptions {
   includeExamples?: boolean;
@@ -16,22 +16,26 @@ export async function buildExtractionPrompt(
 ): Promise<string> {
   const { includeExamples = true, verbose = false } = options;
   
-  // Get existing values (top 30 most frequent)
-  const existingValues = await getExistingCustomValues({
-    topN: 30,
-    minOccurrences: 2
-  });
+  // Get existing values efficiently from metadata_custom table (top 30 each)
+  const [materials, topics, segments] = await Promise.all([
+    getExistingMaterials({ topN: 30 }),
+    getExistingTopics({ topN: 30 }),
+    getExistingSegments({ topN: 30 })
+  ]);
 
+  // Get total counts for verbose logging
+  const counts = verbose ? await getCustomTypeCounts() : { materials: materials.length, topics: topics.length, segments: segments.length };
+  
   const statsNote = verbose
-    ? `\n(Showing top 30 most frequent values. Total in DB: ${existingValues.materials.length} materials, ${existingValues.topics.length} topics, ${existingValues.segments.length} segments)\n`
+    ? `\n(Showing top 30 most frequent values. Total in DB: ${counts.materials} materials, ${counts.topics} topics, ${counts.segments} segments)\n`
     : '';
 
   return `You are a scientific document metadata extraction expert. Analyze the document and return ONLY valid JSON matching this schema:
 
 \`\`\`json
 {
-  "material_type": "Creatine" | "HMB" | "Beta-Alanine" | "Other",
-  "material_type_custom": "string (REQUIRED if material_type is 'Other')",
+  "material_types": ["Creatine", "HMB", "Beta-Alanine"],
+  "material_types_custom": ["string array - custom materials not in the enum above"],
   "document_type": "study" | "overview" | "guideline" | "news" | "other",
   "title": "string (1-200 characters)",
   "year": number (1900-2100),
@@ -48,13 +52,13 @@ export async function buildExtractionPrompt(
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 **Previously Seen Materials** (use these EXACT terms if applicable):${statsNote}
-${formatValueList(existingValues.materials)}
+${formatValueList(materials)}
 
 **Previously Seen Topics** (use these EXACT terms if applicable):
-${formatValueList(existingValues.topics)}
+${formatValueList(topics)}
 
 **Previously Seen Segments** (use these EXACT terms if applicable):
-${formatValueList(existingValues.segments)}
+${formatValueList(segments)}
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 📋 EXTRACTION RULES
@@ -71,8 +75,11 @@ ${formatValueList(existingValues.segments)}
    - Be specific: "Whey Protein Isolate" not just "Protein"
    - Keep concise: 2-60 characters, no special punctuation
 
-3. **Custom Value Rules**
-   - material_type_custom: REQUIRED when material_type = "Other", FORBIDDEN otherwise
+3. **Material Handling (IMPORTANT CHANGE)**
+   - material_types: Array of known materials ["Creatine", "HMB", "Beta-Alanine"]
+   - material_types_custom: Array of custom materials not in the enum (max 10 items)
+   - For combinations like "Creatine and HMB": use material_types: ["Creatine", "HMB"]
+   - For unknown materials: use material_types_custom: ["Whey Protein", "Collagen"]
    - topics_custom: Max 20 items (only truly relevant topics)
    - relevant_segments_custom: Max 10 items
    - De-duplicate: Don't repeat values across enum and custom arrays
@@ -93,10 +100,10 @@ ${
 📖 EXAMPLES
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-**Example 1: Creatine study with existing topic**
+**Example 1: Single Creatine study**
 \`\`\`json
 {
-  "material_type": "Creatine",
+  "material_types": ["Creatine"],
   "document_type": "study",
   "title": "Effects of Creatine Supplementation on Cognitive Performance in Older Adults",
   "year": 2023,
@@ -107,11 +114,24 @@ ${
 }
 \`\`\`
 
-**Example 2: New material (Whey Protein) - First time**
+**Example 2: Combination study (Creatine + HMB)**
 \`\`\`json
 {
-  "material_type": "Other",
-  "material_type_custom": "Whey Protein",
+  "material_types": ["Creatine", "HMB"],
+  "document_type": "study",
+  "title": "Combined Creatine and HMB Supplementation in Athletes",
+  "year": 2024,
+  "relevant_segments": ["athletes"],
+  "topics": ["muscle", "fatigue"],
+  "topics_custom": ["Recovery", "Strength"],
+  "is_core_reference": false
+}
+\`\`\`
+
+**Example 3: Custom material (Whey Protein)**
+\`\`\`json
+{
+  "material_types_custom": ["Whey Protein"],
   "document_type": "study",
   "title": "Whey Protein and Muscle Recovery in Athletes",
   "year": 2024,
@@ -122,30 +142,17 @@ ${
 }
 \`\`\`
 
-**Example 3: Reusing existing "Whey Protein" value**
+**Example 4: Mixed enum + custom materials**
 \`\`\`json
 {
-  "material_type": "Other",
-  "material_type_custom": "Whey Protein",
-  "document_type": "overview",
-  "title": "Systematic Review of Whey Protein Benefits",
-  "year": 2024,
-  "relevant_segments": ["athletes", "seniors_55"],
-  "topics": ["muscle", "metabolism"],
-  "topics_custom": ["Recovery"],
-  "is_core_reference": true
-}
-\`\`\`
-
-**Example 4: Beta-Alanine (no custom material needed)**
-\`\`\`json
-{
-  "material_type": "Beta-Alanine",
+  "material_types": ["Beta-Alanine"],
+  "material_types_custom": ["Collagen Type II"],
   "document_type": "study",
-  "title": "Beta-Alanine Supplementation Effects on Exercise Fatigue",
-  "year": 2022,
+  "title": "Beta-Alanine and Collagen for Joint Health in Athletes",
+  "year": 2024,
   "relevant_segments": ["athletes"],
-  "topics": ["fatigue", "muscle"],
+  "topics": ["fatigue", "bone_health"],
+  "topics_custom": ["Joint Health"],
   "is_core_reference": false
 }
 \`\`\`

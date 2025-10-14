@@ -71,7 +71,7 @@ model Document {
   driveWebViewLink  String?
   
   // Metadata - Fixed enum values
-  materialType      String?
+  materialTypes     String?     // JSON array of materials (consistent with topics/segments)
   documentType      String?
   title             String?
   year              Int?
@@ -80,7 +80,7 @@ model Document {
   isCoreReference   Boolean     @default(false)
   
   // Metadata - Dynamic custom values
-  materialTypeCustom        String?     // Custom material when materialType = "Other"
+  materialTypesCustom       String?     // JSON array of custom materials (consistent with topics/segments)
   topicsCustom              String?     // JSON array of custom topics
   relevantSegmentsCustom    String?     // JSON array of custom segments
   
@@ -98,4 +98,16 @@ model Document {
   // Relations
   userId            String
   user              User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model MetadataCustom {
+  id          String   @id @default(cuid())
+  customType  String   // "material", "topic", "segment"  
+  value       String   // "Whey Protein", "Recovery", "Athletes"
+  count       Int      @default(1)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  @@unique([customType, value])
+  @@map("metadata_custom")
 }

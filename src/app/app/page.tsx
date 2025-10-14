@@ -28,7 +28,8 @@ interface DocumentListItem {
   filename: string;
   originalFilename: string;
   status: string;
-  materialType?: string;
+  materialTypes?: string;        // JSON array of enum materials
+  materialTypesCustom?: string;  // JSON array of custom materials
   documentType?: string;
   title?: string;
   year?: number;
@@ -53,7 +54,7 @@ interface DocumentsResponse {
 interface Filters {
   search: string;
   status: string;
-  materialType: string;
+  materialTypes: string;  // Changed to match new schema
 }
 
 export default function DocumentsPage() {
@@ -66,7 +67,7 @@ export default function DocumentsPage() {
   const [filters, setFilters] = useState<Filters>({
     search: '',
     status: 'all',
-    materialType: 'all'
+    materialTypes: 'all'
   });
   const [pagination, setPagination] = useState({
     page: 1,
@@ -87,7 +88,7 @@ export default function DocumentsPage() {
 
       if (filters.search) params.set('search', filters.search);
       if (filters.status !== 'all') params.set('status', filters.status);
-      if (filters.materialType !== 'all') params.set('materialType', filters.materialType);
+      if (filters.materialTypes !== 'all') params.set('materialTypes', filters.materialTypes);
 
       const response = await fetch(`/api/documents?${params}`);
       if (!response.ok) throw new Error('Failed to fetch documents');
@@ -245,15 +246,15 @@ export default function DocumentsPage() {
 
               {/* Material Type Filter */}
               <select
-                value={filters.materialType}
-                onChange={(e) => handleFilterChange({ materialType: e.target.value })}
+                value={filters.materialTypes}
+                onChange={(e) => handleFilterChange({ materialTypes: e.target.value })}
                 className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <option value="all">All Types</option>
+                <option value="all">All Materials</option>
                 <option value="Creatine">Creatine</option>
                 <option value="HMB">HMB</option>
                 <option value="Beta-Alanine">Beta-Alanine</option>
-                <option value="Other">Other</option>
+                <option value="custom">Custom Materials</option>
               </select>
             </div>
           </CardContent>
@@ -309,7 +310,7 @@ export default function DocumentsPage() {
               <FileText className="h-12 w-12 text-muted-foreground mb-4" />
               <h3 className="text-lg font-medium mb-2">No documents found</h3>
               <p className="text-muted-foreground text-center max-w-md mb-4">
-                {filters.search || filters.status !== 'all' || filters.materialType !== 'all' 
+                {filters.search || filters.status !== 'all' || filters.materialTypes !== 'all' 
                   ? "No documents match your current filters. Try adjusting your search criteria."
                   : "Get started by uploading your first document to analyze and manage it with AI."
                 }
@@ -363,13 +364,20 @@ export default function DocumentsPage() {
                   </div>
 
                   {/* Metadata */}
-                  {(doc.materialType || doc.documentType) && (
+                  {(doc.materialTypes || doc.materialTypesCustom || doc.documentType) && (
                     <div className="flex flex-wrap gap-1">
-                      {doc.materialType && (
-                        <Badge variant="secondary" className="text-xs">
-                          {doc.materialType}
+                      {/* Enum materials */}
+                      {doc.materialTypes && JSON.parse(doc.materialTypes).map((material: string) => (
+                        <Badge key={material} variant="secondary" className="text-xs">
+                          {material}
                         </Badge>
-                      )}
+                      ))}
+                      {/* Custom materials */}
+                      {doc.materialTypesCustom && JSON.parse(doc.materialTypesCustom).map((material: string) => (
+                        <Badge key={material} variant="outline" className="text-xs">
+                          {material}
+                        </Badge>
+                      ))}
                       {doc.documentType && (
                         <Badge variant="secondary" className="text-xs">
                           {doc.documentType}

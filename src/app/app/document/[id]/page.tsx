@@ -31,14 +31,14 @@ interface DocumentData {
   originalFilename: string;
   markdown: string;
   status: string;
-  materialType?: string;
+  materialTypes?: string;        // JSON array of enum materials
+  materialTypesCustom?: string;  // JSON array of custom materials
   documentType?: string;
   title?: string;
   year?: number;
   relevantSegments?: string;
   topics?: string;
   isCoreReference: boolean;
-  materialTypeCustom?: string;
   topicsCustom?: string;
   relevantSegmentsCustom?: string;
   parseTokens?: number;
@@ -562,11 +562,11 @@ export default function DocumentPage({ params }: { params: Promise<{ id: string 
           </TabsContent>
 
           <TabsContent value="metadata" className="space-y-6">
-            {document.materialType || document.documentType || document.title ? (
+            {document.materialTypes || document.materialTypesCustom || document.documentType || document.title ? (
               <MetadataCard 
                 metadata={{
-                  material_type: document.materialType as 'Creatine' | 'HMB' | 'Beta-Alanine' | 'Other',
-                  material_type_custom: document.materialTypeCustom,
+                  material_types: document.materialTypes ? JSON.parse(document.materialTypes) : [],
+                  material_types_custom: document.materialTypesCustom ? JSON.parse(document.materialTypesCustom) : undefined,
                   document_type: document.documentType as 'study' | 'overview' | 'guideline' | 'news' | 'other',
                   title: document.title || '',
                   year: document.year || new Date().getFullYear(),
