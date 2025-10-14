@@ -31,7 +31,7 @@ export async function getExistingCustomValues(
 
   const documents = await prisma.document.findMany({
     select: {
-      materialTypeCustom: true,
+      materialTypesCustom: true,
       topicsCustom: true,
       relevantSegmentsCustom: true
     }
@@ -67,8 +67,7 @@ export async function getExistingCustomValues(
   return {
     materials: getTopValues(
       documents
-        .map(d => d.materialTypeCustom)
-        .filter(Boolean) as string[]
+        .flatMap(d => parseJsonArray(d.materialTypesCustom))
     ),
     
     topics: getTopValues(

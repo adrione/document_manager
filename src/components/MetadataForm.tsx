@@ -204,8 +204,7 @@ export function MetadataForm({
     register,
     handleSubmit,
     control,
-    formState: { errors, isValid },
-    watch
+    formState: { errors, isValid }
   } = useForm<Metadata>({
     resolver: zodResolver(MetadataSchema),
     defaultValues: {
@@ -225,8 +224,7 @@ export function MetadataForm({
   const materialTypeOptions = [
     { value: 'Creatine', label: 'Creatine' },
     { value: 'HMB', label: 'HMB' },
-    { value: 'Beta-Alanine', label: 'Beta-Alanine' },
-    { value: 'Other', label: 'Other' }
+    { value: 'Beta-Alanine', label: 'Beta-Alanine' }
   ];
 
   const documentTypeOptions = [
@@ -254,7 +252,6 @@ export function MetadataForm({
     { value: 'safety', label: 'Safety' }
   ];
 
-  const materialType = watch('material_types');
 
   const onSubmit = (data: Metadata) => {
     onSave(data);
@@ -331,8 +328,8 @@ export function MetadataForm({
               control={control}
               render={({ field }) => (
                 <Select
-                  value={field.value}
-                  onValueChange={field.onChange}
+                  value={Array.isArray(field.value) ? field.value[0] || '' : field.value}
+                  onValueChange={(value) => field.onChange([value])}
                   disabled={isLoading}
                 >
                   {materialTypeOptions.map(option => (
@@ -348,21 +345,19 @@ export function MetadataForm({
             )}
           </div>
 
-          {/* Custom Material Type - only show when "Other" is selected */}
-          {materialType === 'Other' && (
-            <div className="space-y-2">
-              <Label htmlFor="material_types_custom">Custom Material Type</Label>
-              <Input
-                id="material_types_custom"
-                {...register('material_types_custom')}
-                placeholder="e.g., Whey Protein, Magnesium, etc."
-                disabled={isLoading}
-              />
-              {errors.material_types_custom && (
-                <p className="text-sm text-destructive">{errors.material_types_custom.message}</p>
-              )}
-            </div>
-          )}
+          {/* Custom Material Type */}
+          <div className="space-y-2">
+            <Label htmlFor="material_types_custom">Custom Material Type</Label>
+            <Input
+              id="material_types_custom"
+              {...register('material_types_custom')}
+              placeholder="e.g., Whey Protein, Magnesium, etc."
+              disabled={isLoading}
+            />
+            {errors.material_types_custom && (
+              <p className="text-sm text-destructive">{errors.material_types_custom.message}</p>
+            )}
+          </div>
 
           {/* Document Type */}
           <div className="space-y-2">
