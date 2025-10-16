@@ -9,7 +9,7 @@ import { ArrowLeft, Upload } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import type { ParseResponse, ParseAsyncResponse } from '@/lib/schemas';
 
-export default function UploadPage() {
+export default function SyncPage() {
   const router = useRouter();
   const { toast } = useToast();
   const [processing, setProcessing] = useState({
@@ -112,7 +112,7 @@ export default function UploadPage() {
           <div className="flex-1">
             <h1 className="text-3xl font-bold tracking-tight">Upload Document</h1>
             <p className="text-muted-foreground">
-              Upload a PDF document to extract content and manage metadata.
+              Upload and process a PDF document for analysis and metadata extraction.
             </p>
           </div>
         </div>
@@ -122,7 +122,7 @@ export default function UploadPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Upload className="h-5 w-5" />
-              Select Document
+              Select Document to Upload
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -151,6 +151,7 @@ export default function UploadPage() {
             )}
           </CardContent>
         </Card>
+
 
         {/* Info Section */}
         <Card className="mt-6">
@@ -182,8 +183,8 @@ export default function UploadPage() {
             <div className="flex items-start gap-3">
               <div className="w-6 h-6 rounded-full bg-primary text-primary-foreground text-sm flex items-center justify-center font-medium">4</div>
               <div>
-                <p className="font-medium">Local Storage</p>
-                <p className="text-sm text-muted-foreground">Save your processed document to local storage for future access.</p>
+                <p className="font-medium">Document Processing</p>
+                <p className="text-sm text-muted-foreground">Your document will be analyzed and metadata will be extracted automatically.</p>
               </div>
             </div>
           </CardContent>

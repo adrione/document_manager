@@ -31,8 +31,7 @@ const BadgeComponent = ({ children, variant = "default", className, ...props }: 
 
 interface StorageStatusProps {
   status: 'idle' | 'saving' | 'saved' | 'error';
-  driveFileId?: string;
-  driveWebViewLink?: string;
+  isQdrantSynced?: boolean;
   error?: string;
   onSave?: () => void;
   onRetry?: () => void;
@@ -42,8 +41,7 @@ interface StorageStatusProps {
 
 export function DriveStatus({
   status,
-  driveFileId,
-  driveWebViewLink,
+  isQdrantSynced,
   error,
   onSave,
   onRetry,
@@ -142,21 +140,16 @@ export function DriveStatus({
         </div>
 
         {/* Storage Info */}
-        {driveWebViewLink && status === 'saved' && (
+        {isQdrantSynced && status === 'saved' && (
           <div className="p-3 bg-muted rounded-lg">
             <div className="flex items-center justify-between">
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium mb-1">File Location</p>
-                <p className="text-xs text-muted-foreground truncate">
-                  {driveWebViewLink.replace('file://', '')}
+                <p className="text-sm font-medium mb-1">Sync Status</p>
+                <p className="text-xs text-muted-foreground">
+                  Document synced to local storage successfully
                 </p>
               </div>
             </div>
-            {driveFileId && (
-              <p className="text-xs text-muted-foreground mt-2">
-                Filename: {driveFileId}
-              </p>
-            )}
           </div>
         )}
 

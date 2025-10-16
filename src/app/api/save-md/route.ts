@@ -81,8 +81,7 @@ export async function POST(request: NextRequest) {
     await prisma.document.update({
       where: { id: documentId },
       data: {
-        driveFileId: result.fileName,
-        driveWebViewLink: `file://${result.filePath}`,
+        isQdrantSynced: true,
         status: document.status === 'PARSED' ? 'SAVED_TO_DRIVE' : document.status,
         updatedAt: new Date()
       }
@@ -90,8 +89,7 @@ export async function POST(request: NextRequest) {
 
     // Transform local storage response to match expected schema
     const responseData = {
-      driveFileId: result.fileName, // Use filename as ID for local storage
-      driveWebViewLink: `file://${result.filePath}` // Local file path
+      isQdrantSynced: true
     };
 
     // Validate response

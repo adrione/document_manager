@@ -21,7 +21,7 @@ A Verbal-style document management application built with Next.js that leverages
 - **Database**: Prisma + SQLite (with Qdrant preparation)
 - **AI Services**: 
   - Llama Cloud (PDF parsing)
-  - OpenAI GPT-4 (metadata extraction)
+  - OpenAI GPT-5-mini with temperature=1 (metadata extraction)
 - **Storage**: Local file system
 - **Validation**: Zod schemas
 

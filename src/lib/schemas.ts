@@ -1,13 +1,6 @@
 import { z } from "zod";
 
-// Material types enum (individual materials, no "Other" needed)
-export const MaterialTypeSchema = z.enum([
-  "Creatine",
-  "HMB", 
-  "Beta-Alanine"
-]);
-
-// Document types enum
+// Document types enum (kept for document classification)
 export const DocumentTypeSchema = z.enum([
   "study",
   "overview", 
@@ -16,38 +9,16 @@ export const DocumentTypeSchema = z.enum([
   "other"
 ]);
 
-// Relevant segments enum
-export const RelevantSegmentSchema = z.enum([
-  "seniors_55",
-  "women_30_55",
-  "knowledge_workers", 
-  "athletes",
-  "post_menopause",
-  "young_adults_18_25",    // For college-aged participants (18-25 years)
-  "college_students"       // For academic/university-based studies
-]);
-
-// Topics enum
-export const TopicSchema = z.enum([
-  "cognitive",
-  "muscle",
-  "bone_health",
-  "fatigue", 
-  "metabolism",
-  "safety"
-]);
-
 // Main metadata schema
 // Custom value validation
 const customValueString = z
   .string()
   .min(2, 'Custom value too short')
   .max(60, 'Custom value too long')
-  .regex(/^[A-Za-z0-9\s\-/()]+$/, 'Invalid characters in custom value');
+  .regex(/^[A-Za-z0-9\s\-/_()]+$/, 'Invalid characters in custom value');
 
 export const MetadataSchema = z.object({
-  material_types: z.array(MaterialTypeSchema).min(1, "At least one material required"),
-  material_types_custom: z.array(customValueString).max(10).optional(),
+  material_types: z.array(customValueString).min(1, "At least one material required").max(10),
   document_type: DocumentTypeSchema,
   title: z.string().min(1, "Title is required").max(200, "Title too long"),
   year: z.coerce
@@ -57,18 +28,13 @@ export const MetadataSchema = z.object({
     .max(2100, "Year must be before 2100")
     .nullable()
     .optional(),
-  relevant_segments: z.array(RelevantSegmentSchema).min(1, "At least one segment required"),
-  relevant_segments_custom: z.array(customValueString).max(10).optional(),
-  topics: z.array(TopicSchema).min(1, "At least one topic required"), 
-  topics_custom: z.array(customValueString).max(20).optional(),
+  relevant_segments: z.array(customValueString).min(1, "At least one segment required").max(10),
+  topics: z.array(customValueString).min(1, "At least one topic required").max(20),
   is_core_reference: z.coerce.boolean()
 });
 
 // Type exports
-export type MaterialType = z.infer<typeof MaterialTypeSchema>;
 export type DocumentType = z.infer<typeof DocumentTypeSchema>;
-export type RelevantSegment = z.infer<typeof RelevantSegmentSchema>;
-export type Topic = z.infer<typeof TopicSchema>;
 export type Metadata = z.infer<typeof MetadataSchema>;
 
 // API request/response schemas
@@ -108,8 +74,7 @@ export const SaveMdRequestSchema = z.object({
 });
 
 export const SaveMdResponseSchema = z.object({
-  driveFileId: z.string(),
-  driveWebViewLink: z.string()
+  isQdrantSynced: z.boolean()
 });
 
 export const ExtractMetadataRequestSchema = z.object({
@@ -117,10 +82,19 @@ export const ExtractMetadataRequestSchema = z.object({
   markdown: z.string().optional()
 });
 
+// Token usage schema
+export const TokenUsageSchema = z.object({
+  prompt_tokens: z.number().int().min(0),
+  completion_tokens: z.number().int().min(0),
+  total_tokens: z.number().int().min(0),
+  cleaning_tokens: z.number().int().min(0).optional()
+});
+
 export const ExtractMetadataResponseSchema = z.object({
   metadata: MetadataSchema,
   success: z.boolean(),
-  errors: z.array(z.string()).optional()
+  errors: z.array(z.string()).optional(),
+  usage: TokenUsageSchema.optional()
 });
 
 // File upload schema
@@ -147,6 +121,7 @@ export type JobStatusResponse = z.infer<typeof JobStatusResponseSchema>;
 export type SaveMdRequest = z.infer<typeof SaveMdRequestSchema>;
 export type SaveMdResponse = z.infer<typeof SaveMdResponseSchema>;
 export type ExtractMetadataRequest = z.infer<typeof ExtractMetadataRequestSchema>;
+export type TokenUsage = z.infer<typeof TokenUsageSchema>;
 export type ExtractMetadataResponse = z.infer<typeof ExtractMetadataResponseSchema>;
 export type FileUpload = z.infer<typeof FileUploadSchema>;
 export type User = z.infer<typeof UserSchema>;

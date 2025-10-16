@@ -26,8 +26,9 @@ interface DocumentListItem {
   filename: string;
   originalFilename: string;
   status: string;
-  materialTypes?: string;        // JSON array of enum materials
-  materialTypesCustom?: string;  // JSON array of custom materials
+  materialTypes?: string;        // JSON array of materials
+  relevantSegments?: string;     // JSON array of segments
+  topics?: string;               // JSON array of topics
   documentType?: string;
   title?: string;
   year?: number;
@@ -164,9 +165,9 @@ export default function DocumentsPage() {
     router.push(`/app/document/${documentId}`);
   };
 
-  // Navigate to upload page
-  const handleUploadClick = () => {
-    router.push('/app/upload');
+  // Navigate to sync page
+  const handleSyncClick = () => {
+    router.push('/app/sync');
   };
 
   useEffect(() => {
@@ -197,11 +198,11 @@ export default function DocumentsPage() {
               Refresh
             </Button>
             <Button 
-              onClick={handleUploadClick}
+              onClick={handleSyncClick}
               className="flex items-center gap-2"
             >
               <Plus className="h-4 w-4" />
-              Upload Document
+              Sync Document
             </Button>
           </div>
         </div>
@@ -313,9 +314,9 @@ export default function DocumentsPage() {
                   : "Get started by uploading your first document to analyze and manage it with AI."
                 }
               </p>
-              <Button onClick={handleUploadClick} className="flex items-center gap-2">
+              <Button onClick={handleSyncClick} className="flex items-center gap-2">
                 <Plus className="h-4 w-4" />
-                Upload First Document
+                Sync First Document
               </Button>
             </CardContent>
           </Card>
@@ -362,17 +363,11 @@ export default function DocumentsPage() {
                   </div>
 
                   {/* Metadata */}
-                  {(doc.materialTypes || doc.materialTypesCustom || doc.documentType) && (
+                  {(doc.materialTypes || doc.documentType) && (
                     <div className="flex flex-wrap gap-1">
-                      {/* Enum materials */}
+                      {/* Materials */}
                       {doc.materialTypes && JSON.parse(doc.materialTypes).map((material: string) => (
                         <Badge key={material} variant="secondary" className="text-xs">
-                          {material}
-                        </Badge>
-                      ))}
-                      {/* Custom materials */}
-                      {doc.materialTypesCustom && JSON.parse(doc.materialTypesCustom).map((material: string) => (
-                        <Badge key={material} variant="outline" className="text-xs">
                           {material}
                         </Badge>
                       ))}

@@ -27,6 +27,8 @@ interface LlamaJobStatusResponse {
   tokens?: number;
   costEstimate?: number;
   error?: string;
+  error_message?: string;  // LlamaParse error message field
+  error_code?: string;     // LlamaParse error code field
 }
 
 export class LlamaClient {
@@ -196,7 +198,9 @@ export class LlamaClient {
         markdown: undefined,
         tokens: 0,
         costEstimate: 0,
-        error: statusResult.error
+        error: statusResult.error,
+        error_message: statusResult.error_message,
+        error_code: statusResult.error_code
       };
 
     } catch (error) {

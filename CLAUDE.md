@@ -49,3 +49,12 @@ This is a Next.js 15.5.4 application using the App Router architecture with Type
 - **Max Completion Tokens**: 10,000 (for comprehensive analysis)
 - **Automatic Metadata Extraction**: Enabled after document parsing
 - **Dynamic Value Learning**: System learns from previous extractions to maintain consistency
+
+### PDF Processing Pipeline
+- **Primary**: LlamaParse (cloud-based, requires LLAMA_CLOUD_API_KEY)
+- **Fallback**: DataLab Marker API (cloud-based, requires DATALAB_MARKER_API_KEY)
+- **Processing Flow**: LlamaParse → DataLab Marker API → Error if both fail
+- **DataLab Features**: HTTP API with file upload, polling mechanism, markdown output
+- **Error Handling**: Comprehensive logging and UI error display when both services fail
+- **Configuration**: Set `DATALAB_MARKER_API_KEY` in `.env.local` for PDF processing fallback
+- **Note**: DataLab Marker API is optional - system displays appropriate errors if not configured

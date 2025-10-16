@@ -91,3 +91,6 @@ prisma/migrations/
 
 # Local document storage
 documents/
+
+# Uploaded files for processing
+uploads/

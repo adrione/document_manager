@@ -209,23 +209,14 @@ export function MetadataForm({
     resolver: zodResolver(MetadataSchema),
     defaultValues: {
       material_types: metadata.material_types || [],
-      material_types_custom: metadata.material_types_custom || [],
       document_type: metadata.document_type || 'other',
       title: metadata.title || '',
       year: metadata.year || new Date().getFullYear(),
       relevant_segments: metadata.relevant_segments || [],
-      relevant_segments_custom: metadata.relevant_segments_custom || [],
       topics: metadata.topics || [],
-      topics_custom: metadata.topics_custom || [],
       is_core_reference: metadata.is_core_reference || false
     }
   });
-
-  const materialTypeOptions = [
-    { value: 'Creatine', label: 'Creatine' },
-    { value: 'HMB', label: 'HMB' },
-    { value: 'Beta-Alanine', label: 'Beta-Alanine' }
-  ];
 
   const documentTypeOptions = [
     { value: 'study', label: 'Study' },
@@ -233,23 +224,6 @@ export function MetadataForm({
     { value: 'guideline', label: 'Guideline' },
     { value: 'news', label: 'News' },
     { value: 'other', label: 'Other' }
-  ];
-
-  const segmentOptions = [
-    { value: 'seniors_55', label: 'Seniors 55+' },
-    { value: 'women_30_55', label: 'Women 30-55' },
-    { value: 'knowledge_workers', label: 'Knowledge Workers' },
-    { value: 'athletes', label: 'Athletes' },
-    { value: 'post_menopause', label: 'Post Menopause' }
-  ];
-
-  const topicOptions = [
-    { value: 'cognitive', label: 'Cognitive' },
-    { value: 'muscle', label: 'Muscle' },
-    { value: 'bone_health', label: 'Bone Health' },
-    { value: 'fatigue', label: 'Fatigue' },
-    { value: 'metabolism', label: 'Metabolism' },
-    { value: 'safety', label: 'Safety' }
   ];
 
 
@@ -320,42 +294,24 @@ export function MetadataForm({
             )}
           </div>
 
-          {/* Material Type */}
+          {/* Materials */}
           <div className="space-y-2">
-            <Label>Material Type</Label>
+            <Label>Materials</Label>
             <Controller
               name="material_types"
               control={control}
               render={({ field }) => (
-                <Select
-                  value={Array.isArray(field.value) ? field.value[0] || '' : field.value}
-                  onValueChange={(value) => field.onChange([value])}
+                <TagInput
+                  value={field.value || []}
+                  onValueChange={field.onChange}
+                  placeholder="Add materials (e.g., Creatine, HMB, Beta-Alanine, Whey Protein)"
                   disabled={isLoading}
-                >
-                  {materialTypeOptions.map(option => (
-                    <SelectOption key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectOption>
-                  ))}
-                </Select>
+                  maxTags={10}
+                />
               )}
             />
             {errors.material_types && (
               <p className="text-sm text-destructive">{errors.material_types.message}</p>
-            )}
-          </div>
-
-          {/* Custom Material Type */}
-          <div className="space-y-2">
-            <Label htmlFor="material_types_custom">Custom Material Type</Label>
-            <Input
-              id="material_types_custom"
-              {...register('material_types_custom')}
-              placeholder="e.g., Whey Protein, Magnesium, etc."
-              disabled={isLoading}
-            />
-            {errors.material_types_custom && (
-              <p className="text-sm text-destructive">{errors.material_types_custom.message}</p>
             )}
           </div>
 
@@ -391,38 +347,17 @@ export function MetadataForm({
               name="relevant_segments"
               control={control}
               render={({ field }) => (
-                <MultiSelect
-                  value={field.value}
-                  onValueChange={field.onChange}
-                  options={segmentOptions}
-                  placeholder="Select relevant segments"
-                  disabled={isLoading}
-                />
-              )}
-            />
-            {errors.relevant_segments && (
-              <p className="text-sm text-destructive">{errors.relevant_segments.message}</p>
-            )}
-          </div>
-
-          {/* Custom Relevant Segments */}
-          <div className="space-y-2">
-            <Label>Additional Segments</Label>
-            <Controller
-              name="relevant_segments_custom"
-              control={control}
-              render={({ field }) => (
                 <TagInput
                   value={field.value || []}
                   onValueChange={field.onChange}
-                  placeholder="Add custom population segments (e.g., Teenagers, Seniors 65+)"
+                  placeholder="Add population segments (e.g., seniors_55, athletes, knowledge_workers)"
                   disabled={isLoading}
                   maxTags={10}
                 />
               )}
             />
-            {errors.relevant_segments_custom && (
-              <p className="text-sm text-destructive">{errors.relevant_segments_custom.message}</p>
+            {errors.relevant_segments && (
+              <p className="text-sm text-destructive">{errors.relevant_segments.message}</p>
             )}
           </div>
 
@@ -433,38 +368,17 @@ export function MetadataForm({
               name="topics"
               control={control}
               render={({ field }) => (
-                <MultiSelect
-                  value={field.value}
-                  onValueChange={field.onChange}
-                  options={topicOptions}
-                  placeholder="Select relevant topics"
-                  disabled={isLoading}
-                />
-              )}
-            />
-            {errors.topics && (
-              <p className="text-sm text-destructive">{errors.topics.message}</p>
-            )}
-          </div>
-
-          {/* Custom Topics */}
-          <div className="space-y-2">
-            <Label>Additional Topics</Label>
-            <Controller
-              name="topics_custom"
-              control={control}
-              render={({ field }) => (
                 <TagInput
                   value={field.value || []}
                   onValueChange={field.onChange}
-                  placeholder="Add custom health topics (e.g., Sleep Quality, Heart Health, Recovery)"
+                  placeholder="Add health topics (e.g., cognitive, muscle, bone_health, fatigue)"
                   disabled={isLoading}
                   maxTags={20}
                 />
               )}
             />
-            {errors.topics_custom && (
-              <p className="text-sm text-destructive">{errors.topics_custom.message}</p>
+            {errors.topics && (
+              <p className="text-sm text-destructive">{errors.topics.message}</p>
             )}
           </div>
 

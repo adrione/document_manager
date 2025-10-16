@@ -56,14 +56,6 @@ export function MetadataCard({
     }
   };
 
-  const getVariantForMaterial = (material: string): "default" | "secondary" | "destructive" | "outline" => {
-    switch (material) {
-      case 'Creatine': return 'default';
-      case 'HMB': return 'secondary';
-      case 'Beta-Alanine': return 'outline';
-      default: return 'secondary';
-    }
-  };
 
   return (
     <Card className={cn("w-full", className)}>
@@ -123,15 +115,10 @@ export function MetadataCard({
         {/* Material and Document Types */}
         <div className="space-y-3">
           <div>
-            <h3 className="text-sm font-medium text-muted-foreground mb-2">Material Type</h3>
+            <h3 className="text-sm font-medium text-muted-foreground mb-2">Materials</h3>
             <div className="flex flex-wrap gap-1.5">
               {metadata.material_types?.map((material, index) => (
-                <BadgeComponent key={index} variant={getVariantForMaterial(material)}>
-                  {material}
-                </BadgeComponent>
-              ))}
-              {metadata.material_types_custom?.map((material, index) => (
-                <BadgeComponent key={`custom-${index}`} variant="default" className="bg-blue-100 text-blue-800 border-blue-200">
+                <BadgeComponent key={index} variant="default">
                   {material}
                 </BadgeComponent>
               ))}
@@ -155,11 +142,6 @@ export function MetadataCard({
                 {segment.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}
               </BadgeComponent>
             ))}
-            {metadata.relevant_segments_custom?.map((segment) => (
-              <BadgeComponent key={`custom-${segment}`} variant="outline" className="bg-green-50 text-green-700 border-green-200">
-                {segment}
-              </BadgeComponent>
-            ))}
           </div>
         </div>
 
@@ -170,11 +152,6 @@ export function MetadataCard({
             {metadata.topics?.map((topic) => (
               <BadgeComponent key={topic} variant="secondary">
                 {topic.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}
-              </BadgeComponent>
-            ))}
-            {metadata.topics_custom?.map((topic) => (
-              <BadgeComponent key={`custom-${topic}`} variant="secondary" className="bg-purple-50 text-purple-700 border-purple-200">
-                {topic}
               </BadgeComponent>
             ))}
           </div>

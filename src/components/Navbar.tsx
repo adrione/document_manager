@@ -99,10 +99,10 @@ export function Navbar({ onMenuClick, showMenuButton = false }: NavbarProps) {
             Documents
           </Link>
           <Link
-            href="/upload"
+            href="/sync"
             className="text-sm font-medium text-muted-foreground transition-colors hover:text-primary"
           >
-            Upload
+            Sync with Qdrant
           </Link>
           <Link
             href="/settings"

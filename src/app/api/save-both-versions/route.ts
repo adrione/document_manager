@@ -81,8 +81,7 @@ export async function POST(request: NextRequest) {
       const updateData: {
         updatedAt: Date;
         status?: string;
-        driveFileId?: string;
-        driveWebViewLink?: string;
+        isQdrantSynced?: boolean;
       } = {
         updatedAt: new Date()
       };
@@ -92,10 +91,9 @@ export async function POST(request: NextRequest) {
         updateData.status = 'SAVED_TO_DRIVE';
       }
 
-      // Store info about saved files
-      if (results.original) {
-        updateData.driveFileId = results.original.fileName;
-        updateData.driveWebViewLink = `file://${results.original.filePath}`;
+      // Mark as synced if we saved files successfully
+      if (results.original || results.cleaned) {
+        updateData.isQdrantSynced = true;
       }
 
       await prisma.document.update({

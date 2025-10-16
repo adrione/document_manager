@@ -64,26 +64,19 @@ model Document {
   id                String      @id @default(cuid())
   filename          String
   originalFilename  String
+  log               String?     // Activity log as JSON string
   markdown          String      @default("")
   markdownCleaned   String?     // Cleaned version of markdown (after removing noise sections)
+  isQdrantSynced    Boolean     @default(false) // Whether document has been synced to Qdrant vector database
   
-  // Google Drive info
-  driveFileId       String?
-  driveWebViewLink  String?
-  
-  // Metadata - Fixed enum values
-  materialTypes     String?     // JSON array of materials (consistent with topics/segments)
+  // Metadata - All custom values (renamed from *Custom fields)
+  materialTypes     String?     // JSON array of custom materials
   documentType      String?
   title             String?
   year              Int?
-  relevantSegments  String?     // JSON array as string
-  topics            String?     // JSON array as string
+  relevantSegments  String?     // JSON array of custom segments
+  topics            String?     // JSON array of custom topics
   isCoreReference   Boolean     @default(false)
-  
-  // Metadata - Dynamic custom values
-  materialTypesCustom       String?     // JSON array of custom materials (consistent with topics/segments)
-  topicsCustom              String?     // JSON array of custom topics
-  relevantSegmentsCustom    String?     // JSON array of custom segments
   
   // Processing status
   status            String      @default("UPLOADED") // UPLOADED, PARSING, PARSED, SAVED_TO_DRIVE, METADATA_EXTRACTED, ERROR

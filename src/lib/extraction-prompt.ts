@@ -34,15 +34,12 @@ export async function buildExtractionPrompt(
 
 \`\`\`json
 {
-  "material_types": ["Creatine", "HMB", "Beta-Alanine"],
-  "material_types_custom": ["string array - custom materials not in the enum above"],
+  "material_types": ["string array - materials used in the study (e.g., Creatine, HMB, Beta-Alanine, Whey Protein)"],
   "document_type": "study" | "overview" | "guideline" | "news" | "other",
   "title": "string (1-200 characters)",
   "year": number | null (1900-2100, or null if not found),
-  "relevant_segments": ["seniors_55" | "women_30_55" | "knowledge_workers" | "athletes" | "post_menopause" | "young_adults_18_25" | "college_students"],
-  "relevant_segments_custom": ["string array - additional population groups"],
-  "topics": ["cognitive" | "muscle" | "bone_health" | "fatigue" | "metabolism" | "safety"],
-  "topics_custom": ["string array - additional health areas"],
+  "relevant_segments": ["string array - target populations (e.g., seniors_55, athletes, knowledge_workers)"],
+  "topics": ["string array - health topics (e.g., cognitive, muscle, bone_health, fatigue)"],
   "is_core_reference": boolean
 }
 \`\`\`
@@ -75,14 +72,12 @@ ${formatValueList(segments)}
    - Be specific: "Whey Protein Isolate" not just "Protein"
    - Keep concise: 2-60 characters, no special punctuation
 
-3. **Material Handling (IMPORTANT CHANGE)**
-   - material_types: Array of known materials ["Creatine", "HMB", "Beta-Alanine"]
-   - material_types_custom: Array of custom materials not in the enum (max 10 items)
-   - For combinations like "Creatine and HMB": use material_types: ["Creatine", "HMB"]
-   - For unknown materials: use material_types_custom: ["Whey Protein", "Collagen"]
-   - topics_custom: Max 20 items (only truly relevant topics)
-   - relevant_segments_custom: Max 10 items
-   - De-duplicate: Don't repeat values across enum and custom arrays
+3. **Material Handling**
+   - material_types: Array of all materials (max 10 items)
+   - Use consistent naming: "Creatine", "HMB", "Beta-Alanine", "Whey Protein", "Collagen"
+   - For combinations like "Creatine and HMB": use ["Creatine", "HMB"]
+   - topics: Max 20 items (only truly relevant topics)
+   - relevant_segments: Max 10 items
 
 4. **Segment Selection Guidelines**
    - "young_adults_18_25": Studies with participants aged 18-25, college-aged adults
@@ -118,8 +113,7 @@ ${
   "title": "Effects of Creatine Supplementation on Cognitive Performance in Older Adults",
   "year": 2023,
   "relevant_segments": ["seniors_55"],
-  "topics": ["cognitive", "muscle"],
-  "topics_custom": ["Memory"],
+  "topics": ["cognitive", "muscle", "memory"],
   "is_core_reference": false
 }
 \`\`\`
@@ -132,37 +126,33 @@ ${
   "title": "Combined Creatine and HMB Supplementation in Athletes",
   "year": 2024,
   "relevant_segments": ["athletes"],
-  "topics": ["muscle", "fatigue"],
-  "topics_custom": ["Recovery", "Strength"],
+  "topics": ["muscle", "fatigue", "recovery", "strength"],
   "is_core_reference": false
 }
 \`\`\`
 
-**Example 3: Custom material (Whey Protein)**
+**Example 3: Whey Protein study**
 \`\`\`json
 {
-  "material_types_custom": ["Whey Protein"],
+  "material_types": ["Whey Protein"],
   "document_type": "study",
   "title": "Whey Protein and Muscle Recovery in Athletes",
   "year": 2024,
   "relevant_segments": ["athletes"],
-  "topics": ["muscle"],
-  "topics_custom": ["Recovery", "Post-Exercise"],
+  "topics": ["muscle", "recovery", "post-exercise"],
   "is_core_reference": false
 }
 \`\`\`
 
-**Example 4: Mixed enum + custom materials**
+**Example 4: Multiple materials**
 \`\`\`json
 {
-  "material_types": ["Beta-Alanine"],
-  "material_types_custom": ["Collagen Type II"],
+  "material_types": ["Beta-Alanine", "Collagen Type II"],
   "document_type": "study",
   "title": "Beta-Alanine and Collagen for Joint Health in Athletes",
   "year": 2024,
   "relevant_segments": ["athletes"],
-  "topics": ["fatigue", "bone_health"],
-  "topics_custom": ["Joint Health"],
+  "topics": ["fatigue", "bone_health", "joint_health"],
   "is_core_reference": false
 }
 \`\`\`
@@ -175,8 +165,7 @@ ${
   "title": "Creatine Supplementation and Cognitive Performance in College-Aged Adults",
   "year": 2025,
   "relevant_segments": ["young_adults_18_25"],
-  "topics": ["cognitive"],
-  "topics_custom": ["Reaction Time", "Executive Function"],
+  "topics": ["cognitive", "reaction_time", "executive_function"],
   "is_core_reference": false
 }
 \`\`\`
@@ -189,8 +178,7 @@ ${
   "title": "HMB Effects on Academic Performance in University Students",
   "year": 2024,
   "relevant_segments": ["college_students"],
-  "topics": ["cognitive", "fatigue"],
-  "topics_custom": ["Academic Performance", "Study Focus"],
+  "topics": ["cognitive", "fatigue", "academic_performance", "study_focus"],
   "is_core_reference": false
 }
 \`\`\`
@@ -203,8 +191,7 @@ ${
   "title": "Cognitive Effects of Creatine in Athletic Performance",
   "year": null,
   "relevant_segments": ["athletes"],
-  "topics": ["cognitive", "muscle"],
-  "topics_custom": ["Athletic Performance"],
+  "topics": ["cognitive", "muscle", "athletic_performance"],
   "is_core_reference": false
 }
 \`\`\`

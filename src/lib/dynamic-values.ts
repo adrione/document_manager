@@ -31,9 +31,9 @@ export async function getExistingCustomValues(
 
   const documents = await prisma.document.findMany({
     select: {
-      materialTypesCustom: true,
-      topicsCustom: true,
-      relevantSegmentsCustom: true
+      materialTypes: true,
+      topics: true,
+      relevantSegments: true
     }
   });
 
@@ -67,17 +67,17 @@ export async function getExistingCustomValues(
   return {
     materials: getTopValues(
       documents
-        .flatMap(d => parseJsonArray(d.materialTypesCustom))
+        .flatMap(d => parseJsonArray(d.materialTypes))
     ),
     
     topics: getTopValues(
       documents
-        .flatMap(d => parseJsonArray(d.topicsCustom))
+        .flatMap(d => parseJsonArray(d.topics))
     ),
     
     segments: getTopValues(
       documents
-        .flatMap(d => parseJsonArray(d.relevantSegmentsCustom))
+        .flatMap(d => parseJsonArray(d.relevantSegments))
     )
   };
 }
@@ -168,22 +168,14 @@ export async function upsertCustomMetadata(customType: 'material' | 'topic' | 's
 
 /**
  * Process material arrays and update metadata_custom table
- * Handles both enum materials (materialTypes) and custom materials (materialTypesCustom)
+ * Now handles unified materials array
  */
 export async function processMetadataMaterials(
-  materialTypes?: string[], 
-  materialTypesCustom?: string[]
+  materialTypes?: string[]
 ): Promise<void> {
-  // Process enum materials (Creatine, HMB, Beta-Alanine)
+  // Process materials
   if (materialTypes && materialTypes.length > 0) {
     for (const material of materialTypes) {
-      await upsertCustomMetadata('material', material);
-    }
-  }
-  
-  // Process custom materials (Whey Protein, Collagen, etc.)
-  if (materialTypesCustom && materialTypesCustom.length > 0) {
-    for (const material of materialTypesCustom) {
       await upsertCustomMetadata('material', material);
     }
   }

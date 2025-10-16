@@ -113,21 +113,26 @@ export async function POST(request: NextRequest) {
           data: {
             title: extractionResult.metadata.title,
             materialTypes: JSON.stringify(extractionResult.metadata.material_types),
-            materialTypesCustom: extractionResult.metadata.material_types_custom ? JSON.stringify(extractionResult.metadata.material_types_custom) : null,
             documentType: extractionResult.metadata.document_type,
             year: extractionResult.metadata.year,
             relevantSegments: JSON.stringify(extractionResult.metadata.relevant_segments),
-            relevantSegmentsCustom: extractionResult.metadata.relevant_segments_custom ? JSON.stringify(extractionResult.metadata.relevant_segments_custom) : null,
             topics: JSON.stringify(extractionResult.metadata.topics),
-            topicsCustom: extractionResult.metadata.topics_custom ? JSON.stringify(extractionResult.metadata.topics_custom) : null,
             isCoreReference: extractionResult.metadata.is_core_reference,
             markdownCleaned: extractionResult.cleanedMarkdown, // Store cleaned markdown
             status: 'METADATA_EXTRACTED',
+            log: extractionResult.activityLog ? JSON.stringify(extractionResult.activityLog, null, 2) : null,
             updatedAt: new Date()
           }
         });
 
         console.log(`✅ Metadata automatically extracted for document ${document.id}: "${extractionResult.metadata.title}"`);
+        
+        // Log token usage if available
+        if (extractionResult.usage) {
+          const { formatTokenUsageForLog } = await import('@/lib/token-utils');
+          console.log(`📊 ${formatTokenUsageForLog(extractionResult.usage)}`);
+        }
+        
         console.log(`📋 Database updated for document ${document.id} with metadata and cleaned content`);
 
         // Automatically save both versions to local storage
@@ -195,34 +200,28 @@ export async function POST(request: NextRequest) {
         try {
           const { processMetadataMaterials, upsertCustomMetadata, getCustomTypeCounts } = await import('@/lib/dynamic-values');
           
-          // Update materials (both enum and custom)
-          await processMetadataMaterials(
-            extractionResult.metadata.material_types,
-            extractionResult.metadata.material_types_custom
-          );
-          
-          // Log materials
+          // Update materials
           if (extractionResult.metadata.material_types && extractionResult.metadata.material_types.length > 0) {
-            console.log(`📝 Materials (enum): [${extractionResult.metadata.material_types.join(', ')}]`);
-          }
-          if (extractionResult.metadata.material_types_custom && extractionResult.metadata.material_types_custom.length > 0) {
-            console.log(`📝 Materials (custom): [${extractionResult.metadata.material_types_custom.join(', ')}]`);
+            for (const material of extractionResult.metadata.material_types) {
+              await upsertCustomMetadata('material', material);
+            }
+            console.log(`📝 Materials: [${extractionResult.metadata.material_types.join(', ')}]`);
           }
           
-          // Update topics custom
-          if (extractionResult.metadata.topics_custom && extractionResult.metadata.topics_custom.length > 0) {
-            for (const topic of extractionResult.metadata.topics_custom) {
+          // Update topics
+          if (extractionResult.metadata.topics && extractionResult.metadata.topics.length > 0) {
+            for (const topic of extractionResult.metadata.topics) {
               await upsertCustomMetadata('topic', topic);
             }
-            console.log(`📝 Topics: [${extractionResult.metadata.topics_custom.join(', ')}]`);
+            console.log(`📝 Topics: [${extractionResult.metadata.topics.join(', ')}]`);
           }
           
-          // Update segments custom
-          if (extractionResult.metadata.relevant_segments_custom && extractionResult.metadata.relevant_segments_custom.length > 0) {
-            for (const segment of extractionResult.metadata.relevant_segments_custom) {
+          // Update segments
+          if (extractionResult.metadata.relevant_segments && extractionResult.metadata.relevant_segments.length > 0) {
+            for (const segment of extractionResult.metadata.relevant_segments) {
               await upsertCustomMetadata('segment', segment);
             }
-            console.log(`📝 Segments: [${extractionResult.metadata.relevant_segments_custom.join(', ')}]`);
+            console.log(`📝 Segments: [${extractionResult.metadata.relevant_segments.join(', ')}]`);
           }
           
           // Log total counts

@@ -2,6 +2,13 @@ import OpenAI from 'openai';
 import { Metadata, MetadataSchema } from './schemas';
 import { validateApiResponse } from './zodUtils';
 import { buildExtractionPrompt } from './extraction-prompt';
+import { 
+  createActivityLog, 
+  addActivityStep, 
+  createCleaningStep, 
+  createMetadataStep,
+  type ActivityLog 
+} from './activity-logger';
 
 export class OpenAIClient {
   private client: OpenAI;
@@ -17,20 +24,20 @@ export class OpenAIClient {
     });
   }
 
-  async cleanDocument(markdown: string): Promise<string> {
+  async cleanDocument(markdown: string): Promise<{ content: string; usage?: { prompt_tokens: number; completion_tokens: number; total_tokens: number } }> {
     try {
       console.log(`🧹 Starting OpenAI document cleaning...`);
       console.log(`📄 Original content length: ${markdown.length} characters`);
 
       if (!markdown || markdown.trim().length === 0) {
         console.log(`⚠️  Empty content provided, returning as-is`);
-        return markdown;
+        return { content: markdown };
       }
 
       // Skip cleaning for very short documents
       if (markdown.length < 1000) {
         console.log(`📋 Document too short (${markdown.length} chars), skipping cleaning`);
-        return markdown;
+        return { content: markdown };
       }
 
       const cleaningPrompt = this.buildCleaningPrompt(markdown);
@@ -38,7 +45,7 @@ export class OpenAIClient {
       console.log(`🔄 Calling OpenAI API for document cleaning...`);
 
       const response = await this.client.chat.completions.create({
-        model: 'gpt-4o-mini',
+        model: 'gpt-5-mini',
         messages: [
           {
             role: 'system',
@@ -49,8 +56,8 @@ export class OpenAIClient {
             content: cleaningPrompt
           }
         ],
-        temperature: 0.1, // Low temperature for consistent cleaning
-        max_completion_tokens: 8000
+        temperature: 1, 
+        max_completion_tokens: 70000
       });
 
       console.log(`✅ OpenAI cleaning response received`);
@@ -60,19 +67,19 @@ export class OpenAIClient {
       
       if (!cleanedContent) {
         console.error('❌ No cleaned content from OpenAI, returning original');
-        return markdown;
+        return { content: markdown };
       }
 
       const reductionPercent = Math.round((1 - cleanedContent.length / markdown.length) * 100);
       console.log(`✅ Document cleaned successfully!`);
       console.log(`📊 Length: ${markdown.length} → ${cleanedContent.length} chars (${reductionPercent}% reduction)`);
 
-      return cleanedContent;
+      return { content: cleanedContent, usage: response.usage || undefined };
 
     } catch (error) {
       console.error('❌ Document cleaning failed:', error);
       console.log('🔄 Falling back to original content');
-      return markdown; // Fallback to original
+      return { content: markdown }; // Fallback to original
     }
   }
 
@@ -111,23 +118,45 @@ Return ONLY the cleaned markdown content:
 ${markdownContent}`;
   }
 
-  async extractMetadata(markdown: string, userId?: string): Promise<{ 
+  async extractMetadata(markdown: string, userId?: string, activityLog?: ActivityLog): Promise<{ 
     metadata: Metadata; 
     cleanedMarkdown: string;
     success: boolean; 
-    errors?: string[] 
+    errors?: string[];
+    usage?: {
+      prompt_tokens: number;
+      completion_tokens: number;
+      total_tokens: number;
+      cleaning_tokens?: number;
+    };
+    activityLog?: ActivityLog;
   }> {
+    let log = activityLog || createActivityLog();
+    
     try {
       console.log(`🤖 Starting OpenAI metadata extraction...`);
       console.log(`📄 Processing ${markdown.length} characters of content for user ${userId || 'unknown'}`);
       
       // Step 1: Clean the document first
       console.log(`🧹 Step 1: Cleaning document to remove noise sections...`);
-      const cleanedMarkdown = await this.cleanDocument(markdown);
+      log = addActivityStep(log, createCleaningStep('started'));
+      
+      const cleaningResult = await this.cleanDocument(markdown);
+      const cleanedMarkdown = cleaningResult.content;
+      
+      // Log cleaning completion
+      const cleaningTokens = cleaningResult.usage?.total_tokens;
+      log = addActivityStep(log, createCleaningStep(
+        'completed',
+        markdown.length,
+        cleanedMarkdown.length,
+        cleaningTokens
+      ));
       
       // Step 2: Extract metadata from cleaned content
       console.log(`📊 Step 2: Extracting metadata from cleaned content...`);
       console.log(`📄 Using cleaned content (${cleanedMarkdown.length} chars) for metadata extraction`);
+      log = addActivityStep(log, createMetadataStep('started'));
       
       // Build dynamic prompt with existing values
       const prompt = await buildExtractionPrompt(cleanedMarkdown, {
@@ -139,7 +168,7 @@ ${markdownContent}`;
       console.log(`🔄 Calling OpenAI API...`);
 
       const response = await this.client.chat.completions.create({
-        model: 'gpt-4o-mini',
+        model: 'gpt-5-mini',
         messages: [
           {
             role: 'system',
@@ -151,7 +180,7 @@ ${markdownContent}`;
           }
         ],
         temperature: 1,
-        max_completion_tokens: 10000
+        max_completion_tokens: 20000
       });
 
       console.log(`✅ OpenAI API response received`);
@@ -187,11 +216,13 @@ ${markdownContent}`;
       
       if ('error' in validation) {
         console.error('❌ Schema validation failed:', validation.error);
+        log = addActivityStep(log, createMetadataStep('failed', undefined, undefined, validation.error));
         return {
           metadata: {} as Metadata,
           cleanedMarkdown: cleanedMarkdown,
           success: false,
-          errors: [validation.error]
+          errors: [validation.error],
+          activityLog: log
         };
       }
 
@@ -203,19 +234,43 @@ ${markdownContent}`;
         year: validation.data.year
       });
 
+      // Combine usage from cleaning and extraction
+      const combinedUsage = response.usage ? {
+        prompt_tokens: response.usage.prompt_tokens,
+        completion_tokens: response.usage.completion_tokens,
+        total_tokens: response.usage.total_tokens,
+        cleaning_tokens: cleaningResult.usage?.total_tokens
+      } : undefined;
+
+      // Log successful metadata extraction
+      const extractionTokens = response.usage?.total_tokens;
+      log = addActivityStep(log, createMetadataStep(
+        'completed',
+        extractionTokens,
+        validation.data
+      ));
+
       return {
         metadata: validation.data,
         cleanedMarkdown: cleanedMarkdown,
-        success: true
+        success: true,
+        usage: combinedUsage,
+        activityLog: log
       };
 
     } catch (error) {
       console.error('OpenAI metadata extraction error:', error);
+      
+      // Log the error
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
+      log = addActivityStep(log, createMetadataStep('failed', undefined, undefined, errorMessage));
+      
       return {
         metadata: {} as Metadata,
         cleanedMarkdown: markdown, // Return original if extraction fails
         success: false,
-        errors: [error instanceof Error ? error.message : 'Unknown error occurred']
+        errors: [errorMessage],
+        activityLog: log
       };
     }
   }

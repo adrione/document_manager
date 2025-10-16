@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
 import { getLlamaClient } from '@/lib/llama';
+import { parseActivityLog, serializeActivityLog, addActivityStep, createActivityLog } from '@/lib/activity-logger';
 import { PrismaClient } from '@prisma/client';
+import path from 'path';
 
 const prisma = new PrismaClient();
 
@@ -105,21 +107,26 @@ export async function GET(
               data: {
                 title: extractionResult.metadata.title,
                 materialTypes: JSON.stringify(extractionResult.metadata.material_types),
-                materialTypesCustom: extractionResult.metadata.material_types_custom ? JSON.stringify(extractionResult.metadata.material_types_custom) : null,
                 documentType: extractionResult.metadata.document_type,
                 year: extractionResult.metadata.year,
                 relevantSegments: JSON.stringify(extractionResult.metadata.relevant_segments),
-                relevantSegmentsCustom: extractionResult.metadata.relevant_segments_custom ? JSON.stringify(extractionResult.metadata.relevant_segments_custom) : null,
                 topics: JSON.stringify(extractionResult.metadata.topics),
-                topicsCustom: extractionResult.metadata.topics_custom ? JSON.stringify(extractionResult.metadata.topics_custom) : null,
                 isCoreReference: extractionResult.metadata.is_core_reference,
                 markdownCleaned: extractionResult.cleanedMarkdown, // Store cleaned markdown
                 status: 'METADATA_EXTRACTED',
+                log: extractionResult.activityLog ? JSON.stringify(extractionResult.activityLog, null, 2) : null,
                 updatedAt: new Date()
               }
             });
 
             console.log(`✅ Metadata automatically extracted for document ${document.id}: "${extractionResult.metadata.title}"`);
+            
+            // Log token usage if available
+            if (extractionResult.usage) {
+              const { formatTokenUsageForLog } = await import('@/lib/token-utils');
+              console.log(`📊 ${formatTokenUsageForLog(extractionResult.usage)}`);
+            }
+            
             console.log(`📋 Database updated for document ${document.id} with metadata and cleaned content`);
 
             // Automatically save both versions to local storage
@@ -187,34 +194,28 @@ export async function GET(
             try {
               const { processMetadataMaterials, upsertCustomMetadata, getCustomTypeCounts } = await import('@/lib/dynamic-values');
               
-              // Update materials (both enum and custom)
-              await processMetadataMaterials(
-                extractionResult.metadata.material_types,
-                extractionResult.metadata.material_types_custom
-              );
-              
-              // Log materials
+              // Update materials
               if (extractionResult.metadata.material_types && extractionResult.metadata.material_types.length > 0) {
-                console.log(`📝 Materials (enum): [${extractionResult.metadata.material_types.join(', ')}]`);
-              }
-              if (extractionResult.metadata.material_types_custom && extractionResult.metadata.material_types_custom.length > 0) {
-                console.log(`📝 Materials (custom): [${extractionResult.metadata.material_types_custom.join(', ')}]`);
+                for (const material of extractionResult.metadata.material_types) {
+                  await upsertCustomMetadata('material', material);
+                }
+                console.log(`📝 Materials: [${extractionResult.metadata.material_types.join(', ')}]`);
               }
               
-              // Update topics custom
-              if (extractionResult.metadata.topics_custom && extractionResult.metadata.topics_custom.length > 0) {
-                for (const topic of extractionResult.metadata.topics_custom) {
+              // Update topics
+              if (extractionResult.metadata.topics && extractionResult.metadata.topics.length > 0) {
+                for (const topic of extractionResult.metadata.topics) {
                   await upsertCustomMetadata('topic', topic);
                 }
-                console.log(`📝 Topics: [${extractionResult.metadata.topics_custom.join(', ')}]`);
+                console.log(`📝 Topics: [${extractionResult.metadata.topics.join(', ')}]`);
               }
               
-              // Update segments custom
-              if (extractionResult.metadata.relevant_segments_custom && extractionResult.metadata.relevant_segments_custom.length > 0) {
-                for (const segment of extractionResult.metadata.relevant_segments_custom) {
+              // Update segments
+              if (extractionResult.metadata.relevant_segments && extractionResult.metadata.relevant_segments.length > 0) {
+                for (const segment of extractionResult.metadata.relevant_segments) {
                   await upsertCustomMetadata('segment', segment);
                 }
-                console.log(`📝 Segments: [${extractionResult.metadata.relevant_segments_custom.join(', ')}]`);
+                console.log(`📝 Segments: [${extractionResult.metadata.relevant_segments.join(', ')}]`);
               }
               
               // Log total counts
@@ -238,17 +239,245 @@ export async function GET(
       }
     }
 
-    // If job failed, update with error
+    // If job failed, try Nougat OCR fallback
     if (jobStatus.status === 'ERROR') {
-      console.log(`Job ${jobId} failed:`, jobStatus.error);
+      // Extract error message properly from LlamaParse response
+      const errorMessage = jobStatus.error_message || jobStatus.error || 'Parsing failed';
+      console.log(`Job ${jobId} failed:`, errorMessage);
+      console.log(`Full error object:`, jobStatus);
       
+      // Create/update activity log with parsing failure
+      let currentLog = parseActivityLog(document.log);
+      currentLog = addActivityStep(currentLog, {
+        step: 'llamaparse',
+        status: 'failed',
+        error: errorMessage,
+        metadata: {
+          error_code: jobStatus.error_code,
+          full_error: jobStatus
+        }
+      });
+      
+      // Try Marker-PDF fallback if we have the original file
+      console.log(`📄 Attempting Marker-PDF fallback for document ${document.id}...`);
+      
+      try {
+        // Import Marker-PDF client
+        const { getMarkerClient } = await import('@/lib/marker');
+        
+        // Construct the original file path using the saved filename
+        const originalFilePath = path.join(process.cwd(), 'uploads', document.filename);
+        console.log(`📄 Looking for original file at: ${originalFilePath}`);
+        console.log(`📋 Document details - ID: ${document.id}, filename: ${document.filename}, originalFilename: ${document.originalFilename}`);
+        
+        // Check if original file exists
+        const fs = await import('fs/promises');
+        let finalFilePath = originalFilePath;
+        
+        try {
+          await fs.access(originalFilePath);
+          console.log(`✅ Found original file at: ${originalFilePath}`);
+        } catch {
+          // Try fallback with just the original filename (for older documents)
+          const fallbackPath = path.join(process.cwd(), 'uploads', document.originalFilename);
+          console.log(`❌ Original file not found at ${originalFilePath}, trying fallback: ${fallbackPath}`);
+          
+          try {
+            await fs.access(fallbackPath);
+            finalFilePath = fallbackPath;
+            console.log(`✅ Found file at fallback path: ${fallbackPath}`);
+          } catch {
+            console.log(`❌ File not found at fallback path either: ${fallbackPath}`);
+            throw new Error(`Original file not found for Marker-PDF processing. Tried: ${originalFilePath} and ${fallbackPath}`);
+          }
+        }
+        
+        // Process with Marker-PDF
+        const markerClient = getMarkerClient();
+        const markerResult = await markerClient.processDocument(finalFilePath, {}, currentLog);
+        
+        if (markerResult.success && markerResult.markdown) {
+          console.log(`✅ Marker-PDF fallback succeeded! Generated ${markerResult.markdown.length} characters`);
+          
+          // Estimate token count for Marker-PDF result
+          const tokens = Math.ceil(markerResult.markdown.length / 4);
+          const costEstimate = 0; // Marker-PDF is free
+          
+          // Update document with Marker-PDF results
+          await prisma.document.update({
+            where: { id: document.id },
+            data: {
+              markdown: markerResult.markdown,
+              parseTokens: tokens,
+              parseCostEstimate: costEstimate,
+              status: 'PARSED',
+              log: markerResult.activityLog ? serializeActivityLog(markerResult.activityLog) : serializeActivityLog(currentLog),
+              updatedAt: new Date()
+            }
+          });
+          
+          console.log(`✅ Document ${document.id} successfully processed with Marker-PDF fallback`);
+          
+          // Continue with automatic metadata extraction
+          console.log(`🤖 Starting automatic metadata extraction after Marker-PDF processing...`);
+          
+          try {
+            // Import the OpenAI client
+            const { getOpenAIClient } = await import('@/lib/openai');
+            
+            // Get the user for the metadata extraction
+            const user = await prisma.user.findUnique({
+              where: { id: document.userId }
+            });
+
+            if (user) {
+              const openaiClient = getOpenAIClient();
+              const extractionResult = await openaiClient.extractMetadata(markerResult.markdown, user.id);
+
+              if (extractionResult.success) {
+                // Update document with extracted metadata and cleaned markdown
+                await prisma.document.update({
+                  where: { id: document.id },
+                  data: {
+                    title: extractionResult.metadata.title,
+                    materialTypes: JSON.stringify(extractionResult.metadata.material_types),
+                    documentType: extractionResult.metadata.document_type,
+                    year: extractionResult.metadata.year,
+                    relevantSegments: JSON.stringify(extractionResult.metadata.relevant_segments),
+                    topics: JSON.stringify(extractionResult.metadata.topics),
+                    isCoreReference: extractionResult.metadata.is_core_reference,
+                    markdownCleaned: extractionResult.cleanedMarkdown,
+                    status: 'METADATA_EXTRACTED',
+                    log: extractionResult.activityLog ? JSON.stringify(extractionResult.activityLog, null, 2) : null,
+                    updatedAt: new Date()
+                  }
+                });
+
+                console.log(`✅ Metadata extracted after Marker-PDF fallback: "${extractionResult.metadata.title}"`);
+                
+                // Auto-save both versions
+                try {
+                  const { getLocalStorageClient } = await import('@/lib/localStorage');
+                  const storageClient = getLocalStorageClient();
+                  
+                  const filename = document.filename || document.originalFilename || `document-${Date.now()}`;
+                  
+                  // Save original (Marker-PDF) markdown
+                  if (markerResult.markdown && markerResult.markdown.trim().length > 0) {
+                    const originalResult = await storageClient.saveMarkdown({
+                      markdown: markerResult.markdown,
+                      filename: filename,
+                      subfolder: 'original'
+                    });
+                    console.log(`✅ Marker-PDF markdown saved: ${originalResult.filePath}`);
+                  }
+                  
+                  // Save cleaned markdown
+                  if (extractionResult.cleanedMarkdown && extractionResult.cleanedMarkdown.trim().length > 0) {
+                    const cleanedResult = await storageClient.saveMarkdown({
+                      markdown: extractionResult.cleanedMarkdown,
+                      filename: filename,
+                      subfolder: 'cleaned'
+                    });
+                    console.log(`✅ Cleaned markdown saved: ${cleanedResult.filePath}`);
+                  }
+                  
+                } catch (autoSaveError) {
+                  console.error(`❌ Auto-save failed after Marker-PDF processing:`, autoSaveError);
+                }
+
+                // Update metadata_custom table
+                try {
+                  const { upsertCustomMetadata, getCustomTypeCounts } = await import('@/lib/dynamic-values');
+                  
+                  if (extractionResult.metadata.material_types?.length) {
+                    for (const material of extractionResult.metadata.material_types) {
+                      await upsertCustomMetadata('material', material);
+                    }
+                  }
+                  
+                  if (extractionResult.metadata.topics?.length) {
+                    for (const topic of extractionResult.metadata.topics) {
+                      await upsertCustomMetadata('topic', topic);
+                    }
+                  }
+                  
+                  if (extractionResult.metadata.relevant_segments?.length) {
+                    for (const segment of extractionResult.metadata.relevant_segments) {
+                      await upsertCustomMetadata('segment', segment);
+                    }
+                  }
+                  
+                } catch (metadataUpdateError) {
+                  console.error(`❌ Error updating metadata_custom:`, metadataUpdateError);
+                }
+              }
+            }
+          } catch (metadataError) {
+            console.error(`❌ Error during metadata extraction after Marker-PDF:`, metadataError);
+            // Document is still successfully parsed with Marker-PDF
+          }
+          
+          // Return success status for Marker-PDF processing
+          return NextResponse.json({
+            id: jobId,
+            status: 'SUCCESS',
+            markdown: markerResult.markdown,
+            tokens: tokens,
+            costEstimate: costEstimate,
+            processing_method: 'marker_pdf_fallback'
+          });
+          
+        } else {
+          // Marker-PDF also failed
+          console.error(`❌ Marker-PDF fallback also failed:`, markerResult.error);
+          currentLog = addActivityStep(currentLog, {
+            step: 'marker_pdf',
+            status: 'failed',
+            error: markerResult.error || 'Marker-PDF processing failed',
+            metadata: { reason: 'marker_processing_failed' }
+          });
+        }
+        
+      } catch (markerError) {
+        console.error(`❌ Marker-PDF fallback error:`, markerError);
+        currentLog = addActivityStep(currentLog, {
+          step: 'marker_pdf',
+          status: 'failed',
+          error: markerError instanceof Error ? markerError.message : 'Unknown Marker-PDF error',
+          metadata: { full_error: markerError }
+        });
+      }
+      
+      // Determine if Marker-PDF failure was due to not being installed
+      const markerNotInstalled = currentLog.steps.some(step => 
+        step.step === 'marker_pdf' && 
+        step.metadata?.reason === 'marker_not_installed'
+      );
+      
+      let finalErrorMessage = `Document processing failed: ${errorMessage}`;
+      if (markerNotInstalled) {
+        finalErrorMessage += '. Marker-PDF fallback is not available (optional feature not installed).';
+      } else {
+        finalErrorMessage += '. Marker-PDF fallback also failed.';
+      }
+
+      // If both LlamaParse and Marker-PDF failed, update document with error status
       await prisma.document.update({
         where: { id: document.id },
         data: {
           status: 'ERROR',
-          errorMessage: jobStatus.error || 'Parsing failed',
+          errorMessage: finalErrorMessage,
+          log: serializeActivityLog(currentLog),
           updatedAt: new Date()
         }
+      });
+
+      // Return error status immediately
+      return NextResponse.json({
+        id: jobId,
+        status: 'ERROR',
+        error: finalErrorMessage
       });
     }
     

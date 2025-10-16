@@ -4,9 +4,8 @@ import React, { useState, useEffect, use } from 'react';
 import { useRouter } from 'next/navigation';
 import { MarkdownPreview } from '@/components/MarkdownPreview';
 import { MetadataCard } from '@/components/MetadataCard';
-import { DriveStatus } from '@/components/DriveStatus';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { 
@@ -22,6 +21,192 @@ import {
   RefreshCw
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import { formatTokenUsage } from '@/lib/token-utils';
+import { parseActivityLog } from '@/lib/activity-logger';
+
+// Activity Timeline Component
+function ActivityTimeline({ document }: { document: DocumentData }) {
+  const activityLog = parseActivityLog(document.log || null);
+  const [showRawJson, setShowRawJson] = React.useState(false);
+  const [expandedErrors, setExpandedErrors] = React.useState<Set<number>>(new Set());
+  
+  // Consolidate steps by grouping started/completed entries
+  const consolidatedSteps = activityLog.steps.reduce((acc, step) => {
+    const existingStep = acc.find(s => s.step === step.step);
+    
+    if (existingStep) {
+      // Merge completed data into existing step
+      if (step.status === 'completed') {
+        Object.assign(existingStep, step);
+      }
+    } else {
+      // Add new step
+      acc.push({ ...step });
+    }
+    
+    return acc;
+  }, [] as typeof activityLog.steps);
+
+  // Calculate total tokens from all steps
+  const totalTokens = consolidatedSteps.reduce((total, step) => {
+    const stepTokens = (step.cleaning_tokens || 0) + (step.extraction_tokens || 0);
+    return total + stepTokens;
+  }, 0);
+  
+  const getStepIcon = (step: string, status: string) => {
+    if (status === 'failed') return <AlertCircle className="h-5 w-5 text-red-500" />;
+    if (status === 'completed') return <CheckCircle className="h-5 w-5 text-green-500" />;
+    return <Clock className="h-5 w-5 text-blue-500" />;
+  };
+
+  const getStepTitle = (step: string) => {
+    switch (step) {
+      case 'cleaning': return 'Document Cleaning';
+      case 'metadata_extraction': return 'Metadata Extraction';
+      case 'llamaparse': return 'LlamaParse Processing';
+      case 'marker_pdf': return 'Marker-PDF Fallback';
+      case 'nougat_ocr': return 'Nougat OCR Fallback'; // Keep for backward compatibility
+      default: return step.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase());
+    }
+  };
+
+  const formatTimestamp = (timestamp: string) => {
+    return new Date(timestamp).toLocaleTimeString();
+  };
+
+  const toggleErrorExpansion = (index: number) => {
+    const newExpanded = new Set(expandedErrors);
+    if (newExpanded.has(index)) {
+      newExpanded.delete(index);
+    } else {
+      newExpanded.add(index);
+    }
+    setExpandedErrors(newExpanded);
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex items-center justify-between">
+          <div>
+            <CardTitle className="flex items-center gap-2">
+              <Activity className="h-5 w-5" />
+              Processing Activity
+            </CardTitle>
+            {consolidatedSteps.length > 0 && (
+              <p className="text-sm text-muted-foreground">
+                {consolidatedSteps.filter(s => s.status === 'completed').length}/{consolidatedSteps.length} steps completed
+                {totalTokens > 0 && `, ${totalTokens.toLocaleString()} tokens used`}
+              </p>
+            )}
+          </div>
+          <Button 
+            variant="outline" 
+            size="sm" 
+            onClick={() => setShowRawJson(!showRawJson)}
+            className="text-xs"
+          >
+            {showRawJson ? 'Hide JSON' : 'Show Raw JSON'}
+          </Button>
+        </div>
+      </CardHeader>
+      <CardContent>
+        {/* Raw JSON Display */}
+        {showRawJson && document.log && (
+          <div className="mb-6 p-4 bg-gray-50 rounded-lg">
+            <h4 className="font-medium mb-2 text-sm">Raw Activity Log JSON</h4>
+            <pre className="text-xs overflow-auto max-h-96 bg-white p-3 rounded border">
+              {JSON.stringify(activityLog, null, 2)}
+            </pre>
+          </div>
+        )}
+        
+        {consolidatedSteps.length === 0 ? (
+          <div className="text-center py-6 text-muted-foreground">
+            No processing activity recorded yet
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {consolidatedSteps.map((step, index) => (
+              <div key={index} className="flex items-start gap-3 p-3 border rounded-lg">
+                {getStepIcon(step.step, step.status)}
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between">
+                    <h4 className="font-medium">{getStepTitle(step.step)}</h4>
+                    <span className="text-xs text-muted-foreground">
+                      {formatTimestamp(step.timestamp)}
+                    </span>
+                  </div>
+                  
+                  {step.status === 'completed' && (
+                    <div className="mt-2 space-y-1 text-sm text-muted-foreground">
+                      {step.chars_before && step.chars_after && (
+                        <div>
+                          📊 Length: {step.chars_before.toLocaleString()} → {step.chars_after.toLocaleString()} chars
+                          {step.reduction_percent && (
+                            <span className="text-green-600 ml-2">({step.reduction_percent}% reduction)</span>
+                          )}
+                        </div>
+                      )}
+                      {(step.cleaning_tokens || step.extraction_tokens) && (
+                        <div>
+                          🪙 Tokens: {((step.step === 'cleaning' ? step.cleaning_tokens : step.extraction_tokens) || 0).toLocaleString()}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  
+                  {step.status === 'failed' && step.error && (
+                    <div className="mt-2 space-y-2">
+                      <div className="text-sm text-red-600 bg-red-50 p-3 rounded border">
+                        <div className="flex items-start justify-between">
+                          <div>
+                            <span className="font-medium">❌ Error:</span>
+                            <p className="mt-1">{step.error}</p>
+                          </div>
+                          {step.metadata && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => toggleErrorExpansion(index)}
+                              className="text-red-600 hover:text-red-800 p-1 h-auto"
+                            >
+                              {expandedErrors.has(index) ? '▼' : '▶'}
+                            </Button>
+                          )}
+                        </div>
+                        
+                        {expandedErrors.has(index) && step.metadata && (
+                          <div className="mt-3 pt-3 border-t border-red-200">
+                            <h5 className="font-medium mb-2">Error Details:</h5>
+                            <pre className="text-xs bg-white p-2 rounded border overflow-auto max-h-40">
+                              {JSON.stringify(step.metadata, null, 2)}
+                            </pre>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            ))}
+            
+            {activityLog.errors.length > 0 && (
+              <div className="mt-4 p-3 bg-red-50 border border-red-200 rounded-lg">
+                <h5 className="font-medium text-red-800 mb-2">Errors:</h5>
+                <ul className="text-sm text-red-600 space-y-1">
+                  {activityLog.errors.map((error, index) => (
+                    <li key={index}>• {error}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
 
 interface DocumentData {
   id: string;
@@ -30,22 +215,19 @@ interface DocumentData {
   markdown: string;
   markdownCleaned?: string;  // Cleaned version of markdown
   status: string;
-  materialTypes?: string;        // JSON array of enum materials
-  materialTypesCustom?: string;  // JSON array of custom materials
+  materialTypes?: string;        // JSON array of materials
   documentType?: string;
   title?: string;
   year?: number;
-  relevantSegments?: string;
-  topics?: string;
+  relevantSegments?: string;     // JSON array of segments
+  topics?: string;               // JSON array of topics
   isCoreReference: boolean;
-  topicsCustom?: string;
-  relevantSegmentsCustom?: string;
   parseTokens?: number;
   parseCostEstimate?: number;
-  driveFileId?: string;
-  driveWebViewLink?: string;
+  isQdrantSynced: boolean;
   errorMessage?: string;
   jobId?: string;
+  log?: string;                  // Activity log as JSON string
   createdAt: string;
   updatedAt: string;
 }
@@ -58,11 +240,39 @@ export default function DocumentPage({ params }: { params: Promise<{ id: string 
   const [document, setDocument] = useState<DocumentData | null>(null);
   const [activeTab, setActiveTab] = useState<'preview' | 'cleaned' | 'metadata' | 'activity'>('preview');
   const [loading, setLoading] = useState(true);
+  const [highlightedTab, setHighlightedTab] = useState<string | null>(null);
   const [processing, setProcessing] = useState({
     isParsing: false,
     isExtractingMetadata: false,
     isSaving: false
   });
+
+  // Enhanced tab switching with visual emphasis
+  const switchToTabWithFocus = (tab: 'preview' | 'cleaned' | 'metadata' | 'activity', message?: string) => {
+    // Set active tab
+    setActiveTab(tab);
+    
+    // Add visual highlight
+    setHighlightedTab(tab);
+    
+    // Scroll to tabs section
+    const tabsElement = globalThis.document?.querySelector('[data-tabs-root]');
+    if (tabsElement) {
+      tabsElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    
+    // Show prominent notification if provided
+    if (message) {
+      toast({
+        title: message,
+        duration: 5000,
+        className: "border-l-4 border-l-green-500"
+      });
+    }
+    
+    // Remove highlight after animation
+    setTimeout(() => setHighlightedTab(null), 2000);
+  };
 
   // Fetch document data
   const fetchDocument = async () => {
@@ -172,6 +382,8 @@ export default function DocumentPage({ params }: { params: Promise<{ id: string 
             description: result.error || 'Document processing failed',
             variant: "destructive"
           });
+          // Refresh document data to show error status
+          await fetchDocument();
           return;
         }
         
@@ -227,17 +439,43 @@ export default function DocumentPage({ params }: { params: Promise<{ id: string 
         throw new Error(error.error || 'Failed to extract metadata');
       }
 
-      await response.json();
+      const result = await response.json();
 
       // Refresh document data to show updated metadata
       await fetchDocument();
 
-      toast({
-        title: "Metadata extracted successfully",
-        description: "Document metadata has been analyzed and extracted."
-      });
+      // Check if cleaned markdown was updated - if so, show cleaned tab first
+      const updatedDocument = await fetch(`/api/documents/${id}`).then(r => r.json());
+      const hasCleanedContent = updatedDocument.document?.markdownCleaned;
+      
+      // Format token usage for display
+      let description = "Document metadata has been analyzed and extracted.";
+      if (result.usage) {
+        description += ` ${formatTokenUsage(result.usage)}.`;
+      }
 
-      setActiveTab('metadata');
+      // Step-by-step tab focusing
+      if (hasCleanedContent && document?.markdownCleaned !== updatedDocument.document.markdownCleaned) {
+        // Step 1: Focus cleaned tab with cleaning stats
+        const originalLength = updatedDocument.document.markdown?.length || 0;
+        const cleanedLength = hasCleanedContent.length;
+        const reductionPercent = originalLength > 0 ? Math.round((1 - cleanedLength / originalLength) * 100) : 0;
+        const cleaningStats = `📊 ${originalLength.toLocaleString()} → ${cleanedLength.toLocaleString()} chars (${reductionPercent}% reduction)`;
+        switchToTabWithFocus('cleaned', `✅ Document cleaned successfully! ${cleaningStats}`);
+        
+        // Show metadata extraction completion after a moment
+        setTimeout(() => {
+          toast({
+            title: "✅ Metadata extracted successfully",
+            description,
+            className: "border-l-4 border-l-blue-500"
+          });
+          switchToTabWithFocus('metadata', undefined); // No duplicate message
+        }, 3000);
+      } else {
+        // Direct to metadata tab if no cleaning occurred
+        switchToTabWithFocus('metadata', `✅ Metadata extracted successfully! ${description.replace('.', '')}`);
+      }
 
     } catch (error) {
       console.error('Metadata extraction error:', error);
@@ -285,8 +523,7 @@ export default function DocumentPage({ params }: { params: Promise<{ id: string 
       // Update document state to show as saved
       setDocument(prev => prev ? {
         ...prev,
-        driveFileId: `saved-${Date.now()}`, // Mark as saved
-        driveWebViewLink: 'file://documents/' // Generic path
+        isQdrantSynced: true // Mark as synced to local storage
       } : null);
 
       const savedVersions = [];
@@ -346,11 +583,6 @@ export default function DocumentPage({ params }: { params: Promise<{ id: string 
     }
   };
 
-  const getDriveStatus = (): 'idle' | 'saving' | 'saved' | 'error' => {
-    if (processing.isSaving) return 'saving';
-    if (document?.driveFileId) return 'saved';
-    return 'idle';
-  };
 
   useEffect(() => {
     fetchDocument();
@@ -488,7 +720,7 @@ export default function DocumentPage({ params }: { params: Promise<{ id: string 
             
             <Button
               onClick={handleSaveToLocalStorage}
-              disabled={processing.isSaving || !document.markdown || !!document.driveFileId}
+              disabled={processing.isSaving || !document.markdown || document.isQdrantSynced}
               variant="outline"
               className="flex items-center gap-2"
             >
@@ -497,7 +729,7 @@ export default function DocumentPage({ params }: { params: Promise<{ id: string 
               ) : (
                 <Download className="h-4 w-4" />
               )}
-              {processing.isSaving ? 'Saving...' : document.driveFileId ? 'Saved' : 'Save locally'}
+              {processing.isSaving ? 'Saving...' : document.isQdrantSynced ? 'Saved' : 'Save locally'}
             </Button>
           </div>
         </div>
@@ -518,17 +750,32 @@ export default function DocumentPage({ params }: { params: Promise<{ id: string 
         )}
 
         {/* Tabs */}
-        <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as typeof activeTab)} className="space-y-6">
+        <Tabs 
+          value={activeTab} 
+          onValueChange={(value) => setActiveTab(value as typeof activeTab)} 
+          className="space-y-6"
+          data-tabs-root
+        >
           <TabsList className="grid w-full grid-cols-4">
             <TabsTrigger value="preview" className="flex items-center gap-2">
               <FileText className="h-4 w-4" />
               Preview
             </TabsTrigger>
-            <TabsTrigger value="cleaned" className="flex items-center gap-2">
+            <TabsTrigger 
+              value="cleaned" 
+              className={`flex items-center gap-2 transition-all duration-300 ${
+                highlightedTab === 'cleaned' ? 'ring-2 ring-green-500 bg-green-50 text-green-800' : ''
+              }`}
+            >
               <CheckCircle className="h-4 w-4" />
               Cleaned
             </TabsTrigger>
-            <TabsTrigger value="metadata" className="flex items-center gap-2">
+            <TabsTrigger 
+              value="metadata" 
+              className={`flex items-center gap-2 transition-all duration-300 ${
+                highlightedTab === 'metadata' ? 'ring-2 ring-blue-500 bg-blue-50 text-blue-800' : ''
+              }`}
+            >
               <Database className="h-4 w-4" />
               Metadata
             </TabsTrigger>
@@ -610,18 +857,15 @@ export default function DocumentPage({ params }: { params: Promise<{ id: string 
           </TabsContent>
 
           <TabsContent value="metadata" className="space-y-6">
-            {document.materialTypes || document.materialTypesCustom || document.documentType || document.title ? (
+            {document.materialTypes || document.documentType || document.title ? (
               <MetadataCard 
                 metadata={{
                   material_types: document.materialTypes ? JSON.parse(document.materialTypes) : [],
-                  material_types_custom: document.materialTypesCustom ? JSON.parse(document.materialTypesCustom) : undefined,
                   document_type: document.documentType as 'study' | 'overview' | 'guideline' | 'news' | 'other',
                   title: document.title || '',
                   year: document.year,
-                  relevant_segments: document.relevantSegments ? JSON.parse(document.relevantSegments) : [] as unknown[],
-                  relevant_segments_custom: document.relevantSegmentsCustom ? JSON.parse(document.relevantSegmentsCustom) : undefined,
-                  topics: document.topics ? JSON.parse(document.topics) : [] as unknown[],
-                  topics_custom: document.topicsCustom ? JSON.parse(document.topicsCustom) : undefined,
+                  relevant_segments: document.relevantSegments ? JSON.parse(document.relevantSegments) : [],
+                  topics: document.topics ? JSON.parse(document.topics) : [],
                   is_core_reference: document.isCoreReference
                 }}
                 onEdit={() => {/* TODO: Implement edit */}}
@@ -648,12 +892,8 @@ export default function DocumentPage({ params }: { params: Promise<{ id: string 
           </TabsContent>
 
           <TabsContent value="activity" className="space-y-6">
-            <DriveStatus
-              status={getDriveStatus()}
-              driveFileId={document.driveFileId}
-              driveWebViewLink={document.driveWebViewLink}
-              onSave={handleSaveToLocalStorage}
-              showSaveButton={!document.driveFileId}
+            <ActivityTimeline 
+              document={document}
             />
           </TabsContent>
         </Tabs>

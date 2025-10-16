@@ -4,6 +4,8 @@ import { getLlamaClient } from '@/lib/llama';
 import { ParseRequestSchema, ParseResponseSchema, ParseAsyncResponseSchema } from '@/lib/schemas';
 import { validateApiResponse } from '@/lib/zodUtils';
 import { PrismaClient } from '@prisma/client';
+import { promises as fs } from 'fs';
+import path from 'path';
 
 const prisma = new PrismaClient();
 
@@ -66,6 +68,33 @@ export async function POST(request: NextRequest) {
         userId: session.user.id!
       }
     });
+
+    // Save original file to disk for potential Nougat fallback
+    try {
+      const uploadsDir = path.join(process.cwd(), 'uploads');
+      await fs.mkdir(uploadsDir, { recursive: true });
+      
+      // Use document ID + original filename for uniqueness
+      const savedFilename = `${document.id}_${filename}`;
+      const filePath = path.join(uploadsDir, savedFilename);
+      
+      // Convert base64 to buffer and save
+      const fileBuffer = Buffer.from(file, 'base64');
+      await fs.writeFile(filePath, fileBuffer);
+      
+      // Update document record with the saved filename
+      await prisma.document.update({
+        where: { id: document.id },
+        data: {
+          filename: savedFilename // Store the actual saved filename
+        }
+      });
+      
+      console.log(`📁 Original file saved: ${filePath}`);
+    } catch (saveError) {
+      console.error('Failed to save original file:', saveError);
+      // Don't fail the entire process if file saving fails
+    }
 
     // Build webhook URL for async processing (only for production)
     const protocol = request.headers.get('x-forwarded-proto') || 'https';
