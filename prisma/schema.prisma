@@ -68,6 +68,7 @@ model Document {
   markdown          String      @default("")
   markdownCleaned   String?     // Cleaned version of markdown (after removing noise sections)
   isQdrantSynced    Boolean     @default(false) // Whether document has been synced to Qdrant vector database
+  qdrantSyncedErrorMessage String?  // Error message when Qdrant sync fails
   
   // Metadata - All custom values (renamed from *Custom fields)
   materialTypes     String?     // JSON array of custom materials

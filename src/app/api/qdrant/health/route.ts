@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getQdrantManager } from '@/lib/qdrant';
+import { createIngestionPipeline } from '@/lib/qdrant';
 import { getQdrantConfig, getConfigSummary, isQdrantConfigured } from '@/lib/qdrant/config';
 import { logSystemEvent } from '@/lib/qdrant/logger';
 
@@ -48,7 +48,8 @@ async function checkConnection(): Promise<HealthCheckResult> {
   const startTime = Date.now();
   
   try {
-    const qdrantManager = getQdrantManager();
+    const pipeline = createIngestionPipeline();
+    const qdrantManager = pipeline.getManager();
     
     // Test basic connectivity by getting collections list
     await qdrantManager.getClient().getCollections();
@@ -85,7 +86,8 @@ async function checkConnection(): Promise<HealthCheckResult> {
  */
 async function checkCollection(): Promise<HealthCheckResult> {
   try {
-    const qdrantManager = getQdrantManager();
+    const pipeline = createIngestionPipeline();
+    const qdrantManager = pipeline.getManager();
     const config = getQdrantConfig();
     
     // Check if collection exists

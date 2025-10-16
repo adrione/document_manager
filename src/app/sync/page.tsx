@@ -50,12 +50,42 @@ export default function QdrantSyncPage() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {/* Sync with Qdrant Button */}
               <Button 
-                onClick={() => {
-                  // TODO: Implement sync with Qdrant action
-                  toast({
-                    title: "Sync with Qdrant",
-                    description: "This functionality will be implemented soon."
-                  });
+                onClick={async () => {
+                  try {
+                    const response = await fetch('/api/qdrant/sync', {
+                      method: 'POST',
+                    });
+                    
+                    if (response.status === 401) {
+                      toast({
+                        title: "Authentication required",
+                        description: "Please log in to sync documents.",
+                        variant: "destructive"
+                      });
+                      return;
+                    }
+                    
+                    const result = await response.json();
+                    
+                    if (result.success) {
+                      toast({
+                        title: "Sync completed successfully",
+                        description: `Processed ${result.processedDocuments} documents with ${result.totalChunks} vector embeddings.`,
+                      });
+                    } else {
+                      toast({
+                        title: "Sync completed with issues",
+                        description: result.message || "Some documents may not have synced properly.",
+                        variant: "destructive"
+                      });
+                    }
+                  } catch (error) {
+                    toast({
+                      title: "Sync failed",
+                      description: error instanceof Error ? error.message : "An unexpected error occurred",
+                      variant: "destructive"
+                    });
+                  }
                 }}
                 className="h-auto p-4 flex items-center gap-3 justify-start"
               >
