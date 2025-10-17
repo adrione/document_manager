@@ -20,11 +20,11 @@ import type { DocumentMetadata, QdrantChunk, ChunkMetadata } from './types';
 // Tiktoken encoder for GPT-4 (cl100k_base)
 const encoder = encoding_for_model('gpt-4');
 
-// Chunking configuration constants
-const TARGET_CHUNK_SIZE = 1000; // tokens
-const OVERLAP_SIZE = 200; // tokens (20% overlap)
-const MIN_CHUNK_SIZE = 100; // tokens
-const MAX_CHUNK_SIZE = 1200; // tokens (with some buffer)
+// Chunking configuration - aligned for both dense and sparse embeddings
+const TARGET_CHUNK_SIZE = 400; // tokens (400 tokens per chunk)
+const OVERLAP_SIZE = 80; // tokens (80 token overlap = 20%)
+const MIN_CHUNK_SIZE = 100; // tokens (minimum viable chunk)
+const MAX_CHUNK_SIZE = 480; // tokens (400 + 80 overlap max)
 
 /**
  * Interface for markdown sections parsed from headers
@@ -312,13 +312,49 @@ export function splitSection(text: string, maxTokens: number, overlapTokens: num
       for (const sentence of sentences) {
         const sentenceTokenCount = countTokens(sentence);
         
+        // If single sentence exceeds maxTokens, force split it by character chunks
+        if (sentenceTokenCount > maxTokens) {
+          if (sentenceChunk.trim()) {
+            chunks.push(restoreCodeBlocks(sentenceChunk.trim(), placeholderMap));
+            sentenceChunk = '';
+            sentenceTokens = 0;
+          }
+          
+          // Split oversized sentence into smaller chunks
+          const words = sentence.split(/\s+/);
+          let wordChunk = '';
+          for (const word of words) {
+            const testChunk = wordChunk ? wordChunk + ' ' + word : word;
+            if (countTokens(testChunk) > maxTokens && wordChunk) {
+              chunks.push(restoreCodeBlocks(wordChunk, placeholderMap));
+              wordChunk = word;
+            } else {
+              wordChunk = testChunk;
+            }
+          }
+          if (wordChunk) {
+            sentenceChunk = wordChunk;
+            sentenceTokens = countTokens(wordChunk);
+          }
+          continue;
+        }
+        
         if (sentenceTokens + sentenceTokenCount > maxTokens && sentenceChunk) {
           chunks.push(restoreCodeBlocks(sentenceChunk.trim(), placeholderMap));
           
           // Start new chunk with overlap from previous chunk
           const overlapText = getOverlapText(sentenceChunk, overlapTokens);
-          sentenceChunk = overlapText + sentence;
-          sentenceTokens = countTokens(sentenceChunk);
+          const overlapTokenCount = countTokens(overlapText);
+          
+          // Ensure overlap + sentence doesn't exceed maxTokens
+          if (overlapTokenCount + sentenceTokenCount > maxTokens) {
+            // Just use the sentence without overlap if it would exceed
+            sentenceChunk = sentence;
+            sentenceTokens = sentenceTokenCount;
+          } else {
+            sentenceChunk = overlapText + ' ' + sentence;
+            sentenceTokens = overlapTokenCount + sentenceTokenCount;
+          }
         } else {
           sentenceChunk += (sentenceChunk ? ' ' : '') + sentence;
           sentenceTokens += sentenceTokenCount;
@@ -337,8 +373,36 @@ export function splitSection(text: string, maxTokens: number, overlapTokens: num
         
         // Start new chunk with overlap
         const overlapText = getOverlapText(currentChunk, overlapTokens);
-        currentChunk = overlapText + '\n\n' + paragraph;
-        currentTokens = countTokens(currentChunk);
+        const overlapTokenCount = countTokens(overlapText);
+        
+        // Ensure overlap + paragraph doesn't exceed maxTokens
+        if (overlapTokenCount + paragraphTokens > maxTokens) {
+          // If paragraph itself exceeds maxTokens, it should have been split earlier
+          // This is a safety fallback - just use the paragraph without overlap
+          if (paragraphTokens > maxTokens) {
+            console.warn(`Paragraph exceeds maxTokens (${paragraphTokens} > ${maxTokens}), splitting by words`);
+            // Emergency split by words
+            const words = paragraph.split(/\s+/);
+            let wordChunk = '';
+            for (const word of words) {
+              const testChunk = wordChunk ? wordChunk + ' ' + word : word;
+              if (countTokens(testChunk) > maxTokens && wordChunk) {
+                chunks.push(restoreCodeBlocks(wordChunk, placeholderMap));
+                wordChunk = word;
+              } else {
+                wordChunk = testChunk;
+              }
+            }
+            currentChunk = wordChunk;
+            currentTokens = countTokens(wordChunk);
+          } else {
+            currentChunk = paragraph;
+            currentTokens = paragraphTokens;
+          }
+        } else {
+          currentChunk = overlapText + '\n\n' + paragraph;
+          currentTokens = overlapTokenCount + paragraphTokens;
+        }
       } else {
         // Add paragraph to current chunk
         currentChunk += (currentChunk ? '\n\n' : '') + paragraph;
@@ -445,14 +509,8 @@ export function chunkByHeaders(text: string, metadata: DocumentMetadata): Qdrant
           continue;
         }
         
-        // Add overlap with previous chunk if this is not the first chunk
-        let finalContent = chunkContent;
-        if (globalChunkIndex > 0 && previousChunkText) {
-          const overlapText = getOverlapText(previousChunkText, OVERLAP_SIZE);
-          if (overlapText && !chunkContent.includes(overlapText)) {
-            finalContent = overlapText + '\n\n' + chunkContent;
-          }
-        }
+        // splitSection already handles overlap, so use content as-is
+        const finalContent = chunkContent;
         
         // Generate chunk metadata
         const chunkMetadata: ChunkMetadata = {
@@ -535,12 +593,12 @@ export function analyzeChunks(chunks: QdrantChunk[]) {
 }
 
 /**
- * Validate chunk quality and flag potential issues.
- * 
+ * Validate chunks for quality issues
  * @param chunks - Chunks to validate
+ * @param maxChunkSize - Maximum allowed chunk size in tokens (default: 480 = 400 + 80 overlap)
  * @returns Validation report with warnings and errors
  */
-export function validateChunks(chunks: QdrantChunk[]) {
+export function validateChunks(chunks: QdrantChunk[], maxChunkSize: number = 480) {
   const issues: string[] = [];
   const warnings: string[] = [];
   
@@ -553,8 +611,8 @@ export function validateChunks(chunks: QdrantChunk[]) {
     }
     
     // Check for overly large chunks
-    if (token_count > MAX_CHUNK_SIZE) {
-      issues.push(`Chunk ${chunk_index} exceeds maximum size (${token_count} tokens)`);
+    if (token_count > maxChunkSize) {
+      issues.push(`Chunk ${chunk_index} exceeds maximum size (${token_count} tokens, max: ${maxChunkSize})`);
     }
     
     // Check for empty content

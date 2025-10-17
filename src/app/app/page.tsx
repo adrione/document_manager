@@ -68,6 +68,14 @@ export default function DocumentsPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [showUploadDialog, setShowUploadDialog] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<Array<{
+    id: string;
+    filename: string;
+    status: 'uploaded' | 'parsing' | 'parsed' | 'metadata_extracted' | 'error';
+    error?: string;
+  }>>([]);
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [pollingInterval, setPollingInterval] = useState<NodeJS.Timeout | null>(null);
   const [filters, setFilters] = useState<Filters>({
     search: '',
     status: 'all',
@@ -177,46 +185,192 @@ export default function DocumentsPage() {
 
   // Handle upload click
   const handleUploadClick = () => {
-    setShowUploadDialog(true);
+    // Create file input for multiple selection
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'application/pdf';
+    input.multiple = true;
+    input.onchange = async (e) => {
+      const files = Array.from((e.target as HTMLInputElement).files || []);
+      if (files.length === 0) return;
+
+      // Show dialog with progress
+      setShowUploadDialog(true);
+      await handleBatchUpload(files);
+    };
+    input.click();
   };
 
-  // Handle file upload from UploadBox
-  const handleFileUpload = async (file: File, base64: string) => {
+  // Handle batch file upload
+  const handleBatchUpload = async (files: File[]) => {
     setIsUploading(true);
+    setUploadProgress([]);
 
     try {
+      // Upload all files
       const formData = new FormData();
-      formData.append('files', file);
+      files.forEach(file => formData.append('files', file));
 
-      const response = await fetch('/api/parse', {
+      const response = await fetch('/api/upload-batch', {
         method: 'POST',
         body: formData,
       });
 
       if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.error || 'Upload failed');
+        throw new Error('Upload failed');
       }
 
       const result = await response.json();
+      
+      // Initialize progress tracking
+      const progress = result.documents.map((doc: any) => ({
+        id: doc.id,
+        filename: doc.originalFilename,
+        status: 'uploaded' as const
+      }));
+      
+      setUploadProgress(progress);
+      setIsUploading(false);
 
       toast({
-        title: "✅ Upload successful",
-        description: `${file.name} uploaded and processing started`,
+        title: "✅ Files uploaded",
+        description: `${result.uploaded} file(s) uploaded successfully`,
       });
 
-      // Close dialog and refresh
-      setShowUploadDialog(false);
-      fetchDocuments(true);
+      // Submit all to processing
+      await submitToProcessing();
+      
+      // Start polling for status updates
+      startStatusPolling(progress.map((p: { id: string }) => p.id));
+
     } catch (error) {
       toast({
         title: "❌ Upload failed",
-        description: error instanceof Error ? error.message : "Failed to upload file",
+        description: error instanceof Error ? error.message : "Failed to upload files",
         variant: "destructive",
       });
-    } finally {
       setIsUploading(false);
     }
+  };
+
+  // Submit all documents to processing (parallel)
+  const submitToProcessing = async () => {
+    setIsProcessing(true);
+
+    try {
+      const response = await fetch('/api/process-queue', {
+        method: 'POST',
+      });
+
+      const result = await response.json();
+
+      if (result.success) {
+        console.log(`Submitted ${result.processed} documents for processing`);
+      }
+    } catch (error) {
+      console.error('Failed to submit documents:', error);
+      toast({
+        title: "❌ Processing failed",
+        description: "Failed to start document processing",
+        variant: "destructive",
+      });
+      setIsProcessing(false);
+    }
+  };
+
+  // Poll for status updates
+  const startStatusPolling = (documentIds: string[]) => {
+    // Clear any existing interval
+    if (pollingInterval) {
+      clearInterval(pollingInterval);
+    }
+
+    const pollStatus = async () => {
+      try {
+        // First, check if any LlamaParse jobs are complete
+        await fetch('/api/check-jobs', {
+          method: 'POST',
+        }).catch(err => console.error('Job check failed:', err));
+
+        // Then check document statuses
+        const response = await fetch('/api/document-status', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ documentIds }),
+        });
+
+        if (!response.ok) return;
+
+        const result = await response.json();
+        
+        if (result.success && result.documents) {
+          // Update progress with latest statuses
+          setUploadProgress(prev => 
+            prev.map(doc => {
+              const updated = result.documents.find((d: any) => d.id === doc.id);
+              if (!updated) return doc;
+
+              // Map database status to UI status
+              let uiStatus: typeof doc.status = doc.status;
+              if (updated.status === 'PARSING') uiStatus = 'parsing';
+              else if (updated.status === 'PARSED') uiStatus = 'parsed';
+              else if (updated.status === 'METADATA_EXTRACTED') uiStatus = 'metadata_extracted';
+              else if (updated.status === 'ERROR') uiStatus = 'error';
+
+              return {
+                ...doc,
+                status: uiStatus,
+                error: updated.errorMessage || doc.error
+              };
+            })
+          );
+
+          // Check if all done
+          const allDone = result.documents.every((d: any) => 
+            d.status === 'METADATA_EXTRACTED' || d.status === 'ERROR'
+          );
+
+          if (allDone) {
+            stopStatusPolling();
+            setIsProcessing(false);
+            toast({
+              title: "✅ All documents processed",
+              description: "Your documents are ready to view",
+            });
+            fetchDocuments(true);
+          }
+        }
+      } catch (error) {
+        console.error('Status polling error:', error);
+      }
+    };
+
+    // Poll every 2 seconds
+    const interval = setInterval(pollStatus, 2000);
+    setPollingInterval(interval);
+
+    // Also poll immediately
+    pollStatus();
+  };
+
+  // Stop polling
+  const stopStatusPolling = () => {
+    if (pollingInterval) {
+      clearInterval(pollingInterval);
+      setPollingInterval(null);
+    }
+  };
+
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => {
+      stopStatusPolling();
+    };
+  }, [pollingInterval]);
+
+  // Handle file selection from UploadBox
+  const handleFileUpload = async (file: File, base64: string) => {
+    await handleBatchUpload([file]);
   };
 
   useEffect(() => {
@@ -502,17 +656,83 @@ export default function DocumentsPage() {
           </div>
         )}
 
-        {/* Upload Dialog */}
-        <Dialog open={showUploadDialog} onOpenChange={setShowUploadDialog}>
+        {/* Upload Progress Dialog */}
+        <Dialog open={showUploadDialog} onOpenChange={(open: boolean) => {
+          // Only allow closing if not currently processing
+          if (!isUploading && !isProcessing) {
+            setShowUploadDialog(open);
+          }
+        }}>
           <DialogContent className="sm:max-w-[600px]">
             <DialogHeader>
-              <DialogTitle>Upload Document</DialogTitle>
+              <DialogTitle>
+                {isUploading ? 'Uploading Files...' : isProcessing ? 'Processing Documents...' : 'Upload Complete'}
+              </DialogTitle>
             </DialogHeader>
-            <UploadBox 
-              onFileSelect={handleFileUpload}
-              isLoading={isUploading}
-              disabled={isUploading}
-            />
+            
+            <div className="space-y-3 max-h-[400px] overflow-y-auto">
+              {uploadProgress.length === 0 && isUploading && (
+                <div className="text-center py-8">
+                  <RefreshCw className="h-8 w-8 animate-spin mx-auto mb-4 text-primary" />
+                  <p className="text-muted-foreground">Uploading files...</p>
+                </div>
+              )}
+              
+              {uploadProgress.map((doc) => (
+                <div 
+                  key={doc.id} 
+                  className="flex items-center gap-3 p-3 border rounded-lg"
+                >
+                  {doc.status === 'uploaded' && (
+                    <Clock className="h-5 w-5 text-yellow-500 flex-shrink-0" />
+                  )}
+                  {doc.status === 'parsing' && (
+                    <RefreshCw className="h-5 w-5 text-blue-500 animate-spin flex-shrink-0" />
+                  )}
+                  {(doc.status === 'parsed' || doc.status === 'metadata_extracted') && (
+                    <CheckCircle className="h-5 w-5 text-green-500 flex-shrink-0" />
+                  )}
+                  {doc.status === 'error' && (
+                    <AlertCircle className="h-5 w-5 text-red-500 flex-shrink-0" />
+                  )}
+                  
+                  <div className="flex-1 min-w-0">
+                    <p className="font-medium truncate">{doc.filename}</p>
+                    <p className="text-sm text-muted-foreground">
+                      {doc.status === 'uploaded' && 'Queued for processing'}
+                      {doc.status === 'parsing' && 'AI Processing...'}
+                      {doc.status === 'parsed' && 'Analyzing metadata...'}
+                      {doc.status === 'metadata_extracted' && 'Completed'}
+                      {doc.status === 'error' && (doc.error || 'Failed')}
+                    </p>
+                  </div>
+                  
+                  {(doc.status === 'parsed' || doc.status === 'metadata_extracted') && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        router.push(`/app/document/${doc.id}`);
+                        setShowUploadDialog(false);
+                      }}
+                    >
+                      View
+                    </Button>
+                  )}
+                </div>
+              ))}
+            </div>
+            
+            {!isUploading && !isProcessing && uploadProgress.length > 0 && (
+              <div className="flex justify-end gap-2 mt-4">
+                <Button
+                  variant="outline"
+                  onClick={() => setShowUploadDialog(false)}
+                >
+                  Close
+                </Button>
+              </div>
+            )}
           </DialogContent>
         </Dialog>
       </div>

@@ -254,7 +254,7 @@ export class IngestionPipeline {
 
       // Step 3: Validate chunks if enabled
       if (this.defaultOptions.validateChunks) {
-        const validation = validateChunks(chunks);
+        const validation = validateChunks(chunks, this.config.chunking.maxChunkSize);
         if (!validation.isValid) {
           throw new Error(`Chunk validation failed: ${validation.issues.join(', ')}`);
         }

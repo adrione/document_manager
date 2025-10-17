@@ -93,10 +93,10 @@ const DEFAULT_CONFIG: Partial<QdrantConfig> = {
     },
   },
   chunking: {
-    chunkSize: 1000,
-    overlapSize: 200,
-    minChunkSize: 100,
-    maxChunkSize: 2000,
+    chunkSize: 400,      // 400 tokens per chunk
+    overlapSize: 80,     // 80 token overlap (20%)
+    minChunkSize: 100,   // Minimum chunk size
+    maxChunkSize: 480,   // Max with overlap (400 + 80)
   },
   batch: {
     size: 100,
