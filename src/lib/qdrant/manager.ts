@@ -47,7 +47,6 @@ import {
   logSearchQuery,
   logSystemEvent,
   logBatchOperation,
-  logger,
 } from './logger';
 
 /**
@@ -118,7 +117,7 @@ export class QdrantManager {
   /**
    * Safe logging that doesn't throw errors if logger fails
    */
-  private safeLogEvent(event: string, data: any): void {
+  private safeLogEvent(event: string, data: Record<string, unknown>): void {
     try {
       // Fire and forget - don't await to avoid blocking
       logSystemEvent(event, data).catch(err => {
@@ -145,7 +144,7 @@ export class QdrantManager {
     try {
       await this.client.getCollection(this.config.collectionName);
       return true;
-    } catch (error) {
+    } catch {
       // Collection doesn't exist if we get a 404-like error
       return false;
     }
@@ -468,18 +467,21 @@ export class QdrantManager {
         duration,
         throughput: Math.round(processedCount / (duration / 1000)),
       });
-    } catch (error: any) {
+    } catch (error: unknown) {
       // Enhanced error logging for debugging
-      const errorDetails: any = {
+      const errorDetails: Record<string, unknown> = {
         message: error instanceof Error ? error.message : 'Unknown error',
         processedCount,
         totalChunks: chunks.length,
       };
       
       // Capture detailed API error response if available
-      if (error.status) errorDetails.status = error.status;
-      if (error.statusText) errorDetails.statusText = error.statusText;
-      if (error.data) errorDetails.apiResponse = error.data;
+      if (error && typeof error === 'object') {
+        const errorObj = error as Record<string, unknown>;
+        if ('status' in errorObj) errorDetails.status = errorObj.status;
+        if ('statusText' in errorObj) errorDetails.statusText = errorObj.statusText;
+        if ('data' in errorObj) errorDetails.apiResponse = errorObj.data;
+      }
       
       // Log the first point structure for debugging
       if (chunks.length > 0) {
@@ -495,7 +497,13 @@ export class QdrantManager {
       await logSystemEvent('batch_upsert_failed', errorDetails);
       
       // Include detailed error in exception
-      const detailedError = error.data?.status?.error || error.message || 'Unknown error';
+      let detailedError = 'Unknown error';
+      if (error instanceof Error) {
+        detailedError = error.message;
+      } else if (error && typeof error === 'object') {
+        const errorObj = error as Record<string, any>;
+        detailedError = errorObj.data?.status?.error || errorObj.message || 'Unknown error';
+      }
       throw new Error(`Failed to upsert chunks: ${detailedError}`);
     }
   }
@@ -831,7 +839,7 @@ export class QdrantManager {
   /**
    * Process raw search results into SearchResult format
    */
-  private processSearchResults(points: any[], options: SearchOptions): SearchResult[] {
+  private processSearchResults(points: Record<string, any>[], options: SearchOptions): SearchResult[] {
     return points.map(point => {
       const result: SearchResult = {
         id: String(point.id),

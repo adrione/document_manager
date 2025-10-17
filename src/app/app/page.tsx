@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { UploadBox } from '@/components/UploadBox';
 import { 
   FileText, 
   Database, 
@@ -65,6 +67,7 @@ export default function DocumentsPage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [showUploadDialog, setShowUploadDialog] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
   const [filters, setFilters] = useState<Filters>({
     search: '',
     status: 'all',
@@ -174,51 +177,46 @@ export default function DocumentsPage() {
 
   // Handle upload click
   const handleUploadClick = () => {
-    // Create file input element
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = 'application/pdf';
-    input.multiple = true;
-    input.onchange = async (e) => {
-      const files = (e.target as HTMLInputElement).files;
-      if (!files || files.length === 0) return;
+    setShowUploadDialog(true);
+  };
 
-      toast({
-        title: "Uploading documents...",
-        description: `Uploading ${files.length} file(s)`,
+  // Handle file upload from UploadBox
+  const handleFileUpload = async (file: File, base64: string) => {
+    setIsUploading(true);
+
+    try {
+      const formData = new FormData();
+      formData.append('files', file);
+
+      const response = await fetch('/api/parse', {
+        method: 'POST',
+        body: formData,
       });
 
-      try {
-        const formData = new FormData();
-        Array.from(files).forEach(file => {
-          formData.append('files', file);
-        });
-
-        const response = await fetch('/api/parse', {
-          method: 'POST',
-          body: formData,
-        });
-
-        if (!response.ok) throw new Error('Upload failed');
-
-        const result = await response.json();
-
-        toast({
-          title: "✅ Upload successful",
-          description: `${files.length} file(s) uploaded successfully`,
-        });
-
-        // Refresh the document list
-        fetchDocuments(true);
-      } catch (error) {
-        toast({
-          title: "❌ Upload failed",
-          description: error instanceof Error ? error.message : "Failed to upload files",
-          variant: "destructive",
-        });
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.error || 'Upload failed');
       }
-    };
-    input.click();
+
+      const result = await response.json();
+
+      toast({
+        title: "✅ Upload successful",
+        description: `${file.name} uploaded and processing started`,
+      });
+
+      // Close dialog and refresh
+      setShowUploadDialog(false);
+      fetchDocuments(true);
+    } catch (error) {
+      toast({
+        title: "❌ Upload failed",
+        description: error instanceof Error ? error.message : "Failed to upload file",
+        variant: "destructive",
+      });
+    } finally {
+      setIsUploading(false);
+    }
   };
 
   useEffect(() => {
@@ -503,6 +501,20 @@ export default function DocumentsPage() {
             </div>
           </div>
         )}
+
+        {/* Upload Dialog */}
+        <Dialog open={showUploadDialog} onOpenChange={setShowUploadDialog}>
+          <DialogContent className="sm:max-w-[600px]">
+            <DialogHeader>
+              <DialogTitle>Upload Document</DialogTitle>
+            </DialogHeader>
+            <UploadBox 
+              onFileSelect={handleFileUpload}
+              isLoading={isUploading}
+              disabled={isUploading}
+            />
+          </DialogContent>
+        </Dialog>
       </div>
     </div>
   );

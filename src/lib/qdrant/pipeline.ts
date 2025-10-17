@@ -16,16 +16,14 @@
 
 import { 
   DocumentMetadata, 
-  QdrantChunk, 
   SearchOptions, 
   SearchResult,
   IngestionMetrics,
-  IngestionError,
   QdrantHealth,
   CollectionStats 
 } from './types';
 import { QdrantManager, getQdrantManager } from './manager';
-import { chunkByHeaders, analyzeChunks, validateChunks } from './chunker';
+import { chunkByHeaders, validateChunks } from './chunker';
 import { getQdrantConfig, QdrantConfig } from './config';
 import { 
   logger,
@@ -34,7 +32,6 @@ import {
   logDocumentCompleted,
   logDocumentError,
   getMetrics,
-  updateMetrics,
   saveMetrics 
 } from './logger';
 
@@ -196,7 +193,7 @@ export class IngestionPipeline {
   /**
    * Safe logging that doesn't throw errors if logger fails
    */
-  private safeLogEvent(event: string, data: any): void {
+  private safeLogEvent(event: string, data: Record<string, unknown>): void {
     try {
       // Fire and forget - don't await to avoid blocking
       logSystemEvent(event, data).catch(err => {
