@@ -230,7 +230,8 @@ export class IngestionPipeline {
       // Step 1: Handle existing document if in update mode
       let existingChunksDeleted = 0;
       if (updateMode) {
-        existingChunksDeleted = await this.manager.deleteDocumentChunks(documentId);
+        // Delete by filename to handle re-uploads of the same file
+        existingChunksDeleted = await this.manager.deleteDocumentChunks(metadata.filename);
         if (existingChunksDeleted > 0) {
           await logSystemEvent('existing_chunks_deleted', {
             documentId,
@@ -465,7 +466,7 @@ export class IngestionPipeline {
   /**
    * Delete all chunks for a specific document
    * 
-   * @param documentId - ID of the document to delete
+   * @param documentId - Filename of the document to delete (not the hash ID)
    * @returns Number of chunks deleted
    */
   async deleteDocument(documentId: string): Promise<number> {
@@ -474,6 +475,7 @@ export class IngestionPipeline {
     }
 
     try {
+      // documentId here should be the filename for proper matching
       const deletedCount = await this.manager.deleteDocumentChunks(documentId);
       
       await logSystemEvent('document_deleted', {

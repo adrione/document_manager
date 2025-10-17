@@ -272,6 +272,7 @@ export class QdrantManager {
 
   /**
    * Delete all chunks belonging to a specific document
+   * @param documentId - Document filename (not hash ID) to identify chunks
    */
   async deleteDocumentChunks(documentId: string): Promise<number> {
     if (!this.isInitialized) await this.initialize();
@@ -293,11 +294,13 @@ export class QdrantManager {
         return 0;
       }
 
-      // Create filter to find all chunks for this document
+      // Create filter to find all chunks for this document by filename
+      // Using filename ensures we delete all chunks from previous uploads of the same file
+      // Note: documentId could be a hash or filename depending on caller
       const filter: Filter = {
         must: [
           {
-            key: 'document_metadata.id',
+            key: 'document_metadata.filename',
             match: { value: documentId },
           } as FieldCondition,
         ],
@@ -307,21 +310,35 @@ export class QdrantManager {
       const pointIds: string[] = [];
       let offset: string | undefined;
       
+      console.log(`🔍 Searching for chunks with filename: "${documentId}"`);
+      
       do {
         const scrollResult: ScrollResult = await this.client.scroll(this.config.collectionName, {
           filter,
           limit: 1000, // Process in batches of 1000
           offset,
-          with_payload: false, // We only need IDs
+          with_payload: true, // Get payload to debug
           with_vector: false,
         });
 
         if (scrollResult.points) {
-          pointIds.push(...scrollResult.points.map(point => String(point.id)));
+          // Log first point for debugging
+          if (pointIds.length === 0 && scrollResult.points.length > 0) {
+            const firstPoint = scrollResult.points[0] as any;
+            console.log(`📄 First matching chunk:`, {
+              id: firstPoint.id,
+              filename: firstPoint.payload?.document_metadata?.filename,
+              sourceFile: firstPoint.payload?.chunk_metadata?.source_file,
+            });
+          }
+          
+          pointIds.push(...scrollResult.points.map((point: any) => String(point.id)));
         }
         
         offset = scrollResult.next_page_offset;
       } while (offset);
+      
+      console.log(`🗑️  Found ${pointIds.length} chunks to delete for "${documentId}"`);
 
       // Delete points in batches to avoid overwhelming the server
       if (pointIds.length > 0) {
@@ -348,6 +365,14 @@ export class QdrantManager {
 
       const duration = Date.now() - startTime;
       await logDocumentCompleted(documentId, deletedCount, duration);
+      
+      // Check for orphaned chunks (chunks that might have different metadata)
+      try {
+        const collectionInfo = await this.getCollectionInfo();
+        console.log(`📊 Total chunks in collection after deletion: ${collectionInfo.points_count}`);
+      } catch (err) {
+        console.warn('Failed to count total chunks:', err);
+      }
       
       return deletedCount;
     } catch (error) {
