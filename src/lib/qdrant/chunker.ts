@@ -25,6 +25,7 @@ const TARGET_CHUNK_SIZE = 400; // tokens (400 tokens per chunk)
 const OVERLAP_SIZE = 80; // tokens (80 token overlap = 20%)
 const MIN_CHUNK_SIZE = 100; // tokens (minimum viable chunk)
 const MAX_CHUNK_SIZE = 480; // tokens (400 + 80 overlap max)
+const TINY_CHUNK_THRESHOLD = 15; // tokens (below this = skip, above = keep if can't merge)
 
 /**
  * Interface for markdown sections parsed from headers
@@ -502,11 +503,33 @@ export function chunkByHeaders(text: string, metadata: DocumentMetadata): Qdrant
       for (let i = 0; i < sectionChunks.length; i++) {
         const chunkContent = sectionChunks[i].trim();
         
-        // Skip tiny chunks
+        // Handle small chunks intelligently
         const tokenCount = countTokens(chunkContent);
         if (tokenCount < MIN_CHUNK_SIZE) {
-          console.warn(`Skipping small chunk (${tokenCount} tokens) from section: ${section.title}`);
-          continue;
+          // Try merging with next chunk to preserve context
+          const nextChunkIndex = i + 1;
+          if (nextChunkIndex < sectionChunks.length) {
+            const nextChunk = sectionChunks[nextChunkIndex].trim();
+            const mergedContent = chunkContent + '\n\n' + nextChunk;
+            const mergedTokens = countTokens(mergedContent);
+            
+            // If merge stays within limits, do it
+            if (mergedTokens <= MAX_CHUNK_SIZE) {
+              console.log(`🔗 Merging small chunk (${tokenCount} tokens) with next chunk from section: ${section.title}`);
+              // Replace next chunk with merged version and skip current
+              sectionChunks[nextChunkIndex] = mergedContent;
+              continue;
+            }
+          }
+          
+          // Can't merge - decide to keep or skip based on size
+          if (tokenCount < TINY_CHUNK_THRESHOLD) {
+            console.warn(`⏭️  Skipping tiny chunk (${tokenCount} tokens) from section: ${section.title}`);
+            continue;
+          }
+          
+          // Keep medium-small chunks (15-100 tokens) - they have meaningful content
+          console.log(`✅ Keeping small chunk (${tokenCount} tokens) from section: ${section.title}`);
         }
         
         // splitSection already handles overlap, so use content as-is
