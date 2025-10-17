@@ -17,7 +17,8 @@ import {
   AlertCircle,
   Bot,
   RefreshCw,
-  Plus
+  Plus,
+  Upload
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 
@@ -63,6 +64,7 @@ export default function DocumentsPage() {
   const [documents, setDocuments] = useState<DocumentListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [showUploadDialog, setShowUploadDialog] = useState(false);
   const [filters, setFilters] = useState<Filters>({
     search: '',
     status: 'all',
@@ -170,6 +172,55 @@ export default function DocumentsPage() {
     router.push('/app/sync');
   };
 
+  // Handle upload click
+  const handleUploadClick = () => {
+    // Create file input element
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'application/pdf';
+    input.multiple = true;
+    input.onchange = async (e) => {
+      const files = (e.target as HTMLInputElement).files;
+      if (!files || files.length === 0) return;
+
+      toast({
+        title: "Uploading documents...",
+        description: `Uploading ${files.length} file(s)`,
+      });
+
+      try {
+        const formData = new FormData();
+        Array.from(files).forEach(file => {
+          formData.append('files', file);
+        });
+
+        const response = await fetch('/api/parse', {
+          method: 'POST',
+          body: formData,
+        });
+
+        if (!response.ok) throw new Error('Upload failed');
+
+        const result = await response.json();
+
+        toast({
+          title: "✅ Upload successful",
+          description: `${files.length} file(s) uploaded successfully`,
+        });
+
+        // Refresh the document list
+        fetchDocuments(true);
+      } catch (error) {
+        toast({
+          title: "❌ Upload failed",
+          description: error instanceof Error ? error.message : "Failed to upload files",
+          variant: "destructive",
+        });
+      }
+    };
+    input.click();
+  };
+
   useEffect(() => {
     fetchDocuments();
   }, [fetchDocuments]);
@@ -196,6 +247,15 @@ export default function DocumentsPage() {
             >
               <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
               Refresh
+            </Button>
+            <Button 
+              variant="outline"
+              size="sm"
+              onClick={handleUploadClick}
+              className="flex items-center gap-2"
+            >
+              <Upload className="h-4 w-4" />
+              Upload
             </Button>
             <Button 
               onClick={handleSyncClick}
