@@ -213,8 +213,7 @@ export function MetadataForm({
       title: metadata.title || '',
       year: metadata.year || new Date().getFullYear(),
       relevant_segments: metadata.relevant_segments || [],
-      topics: metadata.topics || [],
-      is_core_reference: metadata.is_core_reference || false
+      topics: metadata.topics || []
     }
   });
 
@@ -379,25 +378,6 @@ export function MetadataForm({
             />
             {errors.topics && (
               <p className="text-sm text-destructive">{errors.topics.message}</p>
-            )}
-          </div>
-
-          {/* Core Reference */}
-          <div className="space-y-2">
-            <div className="flex items-center space-x-2">
-              <input
-                id="is_core_reference"
-                type="checkbox"
-                {...register('is_core_reference')}
-                disabled={isLoading}
-                className="h-4 w-4 rounded border border-input"
-              />
-              <Label htmlFor="is_core_reference">
-                Mark as core reference document
-              </Label>
-            </div>
-            {errors.is_core_reference && (
-              <p className="text-sm text-destructive">{errors.is_core_reference.message}</p>
             )}
           </div>
         </form>

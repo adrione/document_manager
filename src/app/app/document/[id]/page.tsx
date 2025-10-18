@@ -865,8 +865,7 @@ export default function DocumentPage({ params }: { params: Promise<{ id: string 
                   title: document.title || '',
                   year: document.year,
                   relevant_segments: document.relevantSegments ? JSON.parse(document.relevantSegments) : [],
-                  topics: document.topics ? JSON.parse(document.topics) : [],
-                  is_core_reference: document.isCoreReference
+                  topics: document.topics ? JSON.parse(document.topics) : []
                 }}
                 onEdit={() => {/* TODO: Implement edit */}}
               />

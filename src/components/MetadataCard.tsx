@@ -98,17 +98,9 @@ export function MetadataCard({
             <p className="text-sm">{metadata.title || 'Untitled Document'}</p>
           </div>
           
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <h3 className="text-sm font-medium text-muted-foreground mb-1">Year</h3>
-              <p className="text-sm">{metadata.year ?? 'Unknown'}</p>
-            </div>
-            <div>
-              <h3 className="text-sm font-medium text-muted-foreground mb-1">Core Reference</h3>
-              <BadgeComponent variant={metadata.is_core_reference ? "default" : "secondary"}>
-                {metadata.is_core_reference ? "Yes" : "No"}
-              </BadgeComponent>
-            </div>
+          <div>
+            <h3 className="text-sm font-medium text-muted-foreground mb-1">Year</h3>
+            <p className="text-sm">{metadata.year ?? 'Unknown'}</p>
           </div>
         </div>
 

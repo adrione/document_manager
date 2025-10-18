@@ -30,7 +30,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { file, filename, context7 } = validation.data;
+    const { file, filename } = validation.data;
 
     // Validate file size (base64 encoded, so approximately 4/3 of original size)
     const estimatedSize = (file.length * 3) / 4;
@@ -115,7 +115,6 @@ export async function POST(request: NextRequest) {
       result = await llamaClient.parseDocument({
         file,
         filename,
-        context7,
         webhook_url: webhookUrl
       });
     } catch (error) {
@@ -130,7 +129,6 @@ export async function POST(request: NextRequest) {
           result = await llamaClient.parseDocument({
             file,
             filename,
-            context7,
             webhook_url: undefined // No webhook
           });
         } catch (retryError) {

@@ -57,7 +57,7 @@ export class OpenAIClient {
           }
         ],
         temperature: 1, 
-        max_completion_tokens: 70000
+        max_completion_tokens: 80000
       });
 
       console.log(`✅ OpenAI cleaning response received`);
@@ -91,17 +91,17 @@ REMOVE these sections completely:
 - Acknowledgments / Acknowledgements
 - Funding information / Grant information
 - Author information / Author contributions / Conflict of interest
-- Supplementary materials / Supporting information
 - Footnotes at the end of the document
-- Figure/table captions that are just metadata
 - Page numbers, headers, footers
 - Copyright notices, publisher information
 
-KEEP these sections (core content):
+KEEP these sections:
 - Title and abstract
 - Introduction / Background
 - Methods / Methodology / Materials and Methods
 - Results / Findings
+- Supplementary materials / Supporting information
+- Figure/table captions
 - Discussion
 - Conclusion / Conclusions
 - Any main body content that discusses the research
@@ -180,7 +180,7 @@ ${markdownContent}`;
           }
         ],
         temperature: 1,
-        max_completion_tokens: 20000
+        max_completion_tokens: 30000
       });
 
       console.log(`✅ OpenAI API response received`);

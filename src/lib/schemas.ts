@@ -29,8 +29,7 @@ export const MetadataSchema = z.object({
     .nullable()
     .optional(),
   relevant_segments: z.array(customValueString).min(1, "At least one segment required").max(10),
-  topics: z.array(customValueString).min(1, "At least one topic required").max(20),
-  is_core_reference: z.coerce.boolean()
+  topics: z.array(customValueString).min(1, "At least one topic required").max(20)
 });
 
 // Type exports
@@ -40,8 +39,7 @@ export type Metadata = z.infer<typeof MetadataSchema>;
 // API request/response schemas
 export const ParseRequestSchema = z.object({
   file: z.string(), // base64 encoded file
-  filename: z.string(),
-  context7: z.string().optional()
+  filename: z.string()
 });
 
 export const ParseResponseSchema = z.object({

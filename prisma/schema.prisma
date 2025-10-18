@@ -77,7 +77,6 @@ model Document {
   year              Int?
   relevantSegments  String?     // JSON array of custom segments
   topics            String?     // JSON array of custom topics
-  isCoreReference   Boolean     @default(false)
   
   // Processing status
   status            String      @default("UPLOADED") // UPLOADED, PARSING, PARSED, SAVED_TO_DRIVE, METADATA_EXTRACTED, ERROR

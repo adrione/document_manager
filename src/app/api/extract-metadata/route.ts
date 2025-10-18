@@ -192,7 +192,6 @@ export async function POST(request: NextRequest) {
         year: normalizedExtraction.year,
         relevantSegments: JSON.stringify(normalizedExtraction.relevant_segments),
         topics: JSON.stringify(normalizedExtraction.topics),
-        isCoreReference: normalizedExtraction.is_core_reference,
         markdownCleaned: extractionResult.cleanedMarkdown, // Save cleaned markdown
         status: 'METADATA_EXTRACTED',
         log: extractionResult.activityLog ? serializeActivityLog(extractionResult.activityLog) : document.log,

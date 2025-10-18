@@ -82,7 +82,6 @@ export async function POST(request: NextRequest) {
                       year: extractionResult.metadata.year,
                       relevantSegments: JSON.stringify(extractionResult.metadata.relevant_segments),
                       topics: JSON.stringify(extractionResult.metadata.topics),
-                      isCoreReference: extractionResult.metadata.is_core_reference,
                       markdownCleaned: extractionResult.cleanedMarkdown,
                       status: 'METADATA_EXTRACTED',
                       log: extractionResult.activityLog ? JSON.stringify(extractionResult.activityLog, null, 2) : null,

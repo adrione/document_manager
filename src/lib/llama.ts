@@ -4,8 +4,6 @@
 interface LlamaParseRequest {
   file: string; // base64 encoded file
   filename: string;
-  parsing_instruction?: string;
-  context7?: string;
   webhook_url?: string;
 }
 
@@ -45,28 +43,20 @@ export class LlamaClient {
   async parseDocument({
     file,
     filename,
-    context7,
     webhook_url
   }: LlamaParseRequest): Promise<LlamaParseResponse | LlamaParseAsyncResponse> {
     try {
-      // Create the parsing instruction with optional context
-      let parsing_instruction = `Parse this document and extract all content as Markdown. 
-        Use the parse_mode="parse_document_with_agent" to get the best structured output.
-        Maintain all formatting, headers, lists, and structure.
-        Extract all text content including footnotes and references.`;
-      
-      if (context7) {
-        parsing_instruction += `\n\nAdditional context: ${context7}`;
-      }
-
       // Convert base64 to buffer for multipart form data
       const fileBuffer = Buffer.from(file, 'base64');
 
       // Create FormData for the API request
       const formData = new FormData();
       formData.append('file', new Blob([fileBuffer], { type: 'application/pdf' }), filename);
-      formData.append('parsing_instruction', parsing_instruction);
-      formData.append('parse_mode', 'parse_document_with_agent');
+      
+      // Use auto_mode for intelligent parsing with table and image detection
+      formData.append('auto_mode', 'true');
+      formData.append('auto_mode_trigger_on_table_in_page', 'true');
+      formData.append('auto_mode_trigger_on_image_in_page', 'true');
       formData.append('output_type', 'markdown');
       
       // Add webhook URL if provided for async processing
