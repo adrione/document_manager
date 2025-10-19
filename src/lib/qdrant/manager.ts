@@ -8,22 +8,6 @@
 
 import { 
   QdrantClient,
-  PointStruct,
-  Filter,
-  FieldCondition,
-  MatchValue,
-  CollectionDescription,
-  VectorParams,
-  SparseVectorParams,
-  SparseIndices,
-  CreateCollection,
-  Range,
-  SearchParams,
-  QueryResponse,
-  UpdateResult,
-  CountResult,
-  ScrollResult,
-  PointIdsList,
 } from '@qdrant/js-client-rest';
 
 import {
@@ -31,12 +15,9 @@ import {
   SearchFilters,
   SearchOptions,
   SearchResult,
-  BatchOperationResult,
-  CollectionStats,
   QdrantHealth,
   DocumentMetadata,
   ChunkMetadata,
-  IngestionError,
 } from './types';
 
 import { getQdrantConfig, QdrantConfig } from './config';
@@ -153,7 +134,7 @@ export class QdrantManager {
   /**
    * Get collection information and statistics
    */
-  async getCollectionInfo(): Promise<CollectionDescription> {
+  async getCollectionInfo(): Promise<Record<string, unknown>> {
     try {
       const info = await this.client.getCollection(this.config.collectionName);
       await logSystemEvent('collection_info_retrieved', {
@@ -181,19 +162,20 @@ export class QdrantManager {
       }
 
       // Create collection with correct hybrid vector configuration  
-      const collectionConfig: CreateCollection = {
+      const collectionConfig: Record<string, unknown> = {
         // Dense vectors configuration
-        vectors: {
-          dense: {
+        dense: {
+          text: {
             size: this.config.models.dense.dimensions,
             distance: 'Cosine',
-          } as VectorParams,
+            on_disk: false
+          },
         },
         // Sparse vectors configuration (separate property!)
-        sparse_vectors: {
-          sparse: {
-            modifier: 'idf', // Use IDF modifier for BM25-like behavior
-          } as SparseVectorParams,
+        sparse: {
+          text: {
+            modifier: 'idf'
+          }
         },
       };
 
@@ -297,12 +279,12 @@ export class QdrantManager {
       // Create filter to find all chunks for this document by filename
       // Using filename ensures we delete all chunks from previous uploads of the same file
       // Note: documentId could be a hash or filename depending on caller
-      const filter: Filter = {
+      const filter: Record<string, unknown> = {
         must: [
           {
             key: 'document_metadata.filename',
             match: { value: documentId },
-          } as FieldCondition,
+          },
         ],
       };
 
@@ -313,7 +295,7 @@ export class QdrantManager {
       console.log(`🔍 Searching for chunks with filename: "${documentId}"`);
       
       do {
-        const scrollResult: ScrollResult = await this.client.scroll(this.config.collectionName, {
+        const scrollResult: Record<string, unknown> = await this.client.scroll(this.config.collectionName, {
           filter,
           limit: 1000, // Process in batches of 1000
           offset,
@@ -323,19 +305,19 @@ export class QdrantManager {
 
         if (scrollResult.points) {
           // Log first point for debugging
-          if (pointIds.length === 0 && scrollResult.points.length > 0) {
-            const firstPoint = scrollResult.points[0] as any;
+          if (pointIds.length === 0 && Array.isArray(scrollResult.points) && scrollResult.points.length > 0) {
+            const firstPoint = scrollResult.points[0] as Record<string, unknown>;
             console.log(`📄 First matching chunk:`, {
               id: firstPoint.id,
-              filename: firstPoint.payload?.document_metadata?.filename,
-              sourceFile: firstPoint.payload?.chunk_metadata?.source_file,
+              filename: ((firstPoint.payload as Record<string, unknown>)?.document_metadata as Record<string, unknown>)?.filename,
+              sourceFile: ((firstPoint.payload as Record<string, unknown>)?.chunk_metadata as Record<string, unknown>)?.source_file,
             });
           }
           
-          pointIds.push(...scrollResult.points.map((point: any) => String(point.id)));
+          pointIds.push(...(scrollResult.points as Record<string, unknown>[]).map((point: Record<string, unknown>) => String(point.id)));
         }
         
-        offset = scrollResult.next_page_offset;
+        offset = scrollResult.next_page_offset as string | undefined;
       } while (offset);
       
       console.log(`🗑️  Found ${pointIds.length} chunks to delete for "${documentId}"`);
@@ -347,7 +329,7 @@ export class QdrantManager {
         for (let i = 0; i < pointIds.length; i += batchSize) {
           const batchIds = pointIds.slice(i, i + batchSize);
           
-          const deleteResult: UpdateResult = await this.client.delete(this.config.collectionName, {
+          const deleteResult: Record<string, unknown> = await this.client.delete(this.config.collectionName, {
             points: batchIds,
           });
 
@@ -391,21 +373,21 @@ export class QdrantManager {
     if (!this.isInitialized) await this.initialize();
 
     try {
-      const filter: Filter = {
+      const filter: Record<string, unknown> = {
         must: [
           {
             key: 'document_metadata.id',
             match: { value: documentId },
-          } as FieldCondition,
+          },
         ],
       };
 
-      const countResult: CountResult = await this.client.count(this.config.collectionName, {
+      const countResult: Record<string, unknown> = await this.client.count(this.config.collectionName, {
         filter,
         exact: false, // Use approximate count for better performance
       });
 
-      return countResult.count;
+      return Number(countResult.count) || 0;
     } catch (error) {
       throw new Error(`Failed to count chunks for document ${documentId}: ${error instanceof Error ? error.message : 'Unknown error'}`);
     }
@@ -432,7 +414,7 @@ export class QdrantManager {
         const batchChunks = chunks.slice(i, i + effectiveBatchSize);
         
         // Convert chunks to Qdrant points with inference
-        const points: PointStruct[] = batchChunks.map(chunk => ({
+        const points: Record<string, unknown>[] = batchChunks.map(chunk => ({
           id: chunk.id,
           payload: {
             content: chunk.content,
@@ -464,9 +446,10 @@ export class QdrantManager {
         }
 
         // Upsert the batch
-        const upsertResult: UpdateResult = await this.client.upsert(this.config.collectionName, {
+        const upsertResult: Record<string, unknown> = await this.client.upsert(this.config.collectionName, {
           wait: false, // Async operation for better performance
-          points,
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          points: points as any, // Type assertion needed for Qdrant client compatibility
         });
 
         if (upsertResult.status === 'completed' || upsertResult.status === 'acknowledged') {
@@ -526,8 +509,8 @@ export class QdrantManager {
       if (error instanceof Error) {
         detailedError = error.message;
       } else if (error && typeof error === 'object') {
-        const errorObj = error as Record<string, any>;
-        detailedError = errorObj.data?.status?.error || errorObj.message || 'Unknown error';
+        const errorObj = error as Record<string, unknown>;
+        detailedError = ((errorObj.data as Record<string, unknown>)?.status as Record<string, unknown>)?.error as string || errorObj.message as string || 'Unknown error';
       }
       throw new Error(`Failed to upsert chunks: ${detailedError}`);
     }
@@ -550,7 +533,7 @@ export class QdrantManager {
       const filter = this.buildSearchFilter(options.filters);
 
       // Perform hybrid search using Qdrant Query API with RRF fusion
-      const queryResponse: QueryResponse = await this.client.query(this.config.collectionName, {
+      const queryResponse: Record<string, unknown> = await this.client.query(this.config.collectionName, {
         query: {
           fusion: 'rrf', // Reciprocal Rank Fusion
           prefetch: [
@@ -582,7 +565,7 @@ export class QdrantManager {
       });
 
       // Convert results to SearchResult format
-      const results = this.processSearchResults(queryResponse.points || [], options);
+      const results = this.processSearchResults((queryResponse.points as Record<string, unknown>[]) || [], options);
 
       const latency = Date.now() - startTime;
       await logSearchQuery(query, results.length, latency);
@@ -610,7 +593,7 @@ export class QdrantManager {
     try {
       const filter = this.buildSearchFilter(options.filters);
 
-      const searchParams: SearchParams = {
+      const searchParams: Record<string, unknown> = {
         vector: {
           name: 'dense',
           vector: {
@@ -625,7 +608,8 @@ export class QdrantManager {
         filter,
       };
 
-      const searchResults = await this.client.search(this.config.collectionName, searchParams);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const searchResults = await this.client.search(this.config.collectionName, searchParams as any);
       const results = this.processSearchResults(searchResults, options);
 
       const latency = Date.now() - startTime;
@@ -649,7 +633,7 @@ export class QdrantManager {
     try {
       const filter = this.buildSearchFilter(options.filters);
 
-      const searchParams: SearchParams = {
+      const searchParams: Record<string, unknown> = {
         vector: {
           name: 'sparse',
           vector: {
@@ -664,7 +648,8 @@ export class QdrantManager {
         filter,
       };
 
-      const searchResults = await this.client.search(this.config.collectionName, searchParams);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const searchResults = await this.client.search(this.config.collectionName, searchParams as any);
       const results = this.processSearchResults(searchResults, options);
 
       const latency = Date.now() - startTime;
@@ -743,10 +728,10 @@ export class QdrantManager {
   /**
    * Build search filter from SearchFilters
    */
-  private buildSearchFilter(filters?: SearchFilters): Filter | undefined {
+  private buildSearchFilter(filters?: SearchFilters): Record<string, unknown> | undefined {
     if (!filters) return undefined;
 
-    const conditions: FieldCondition[] = [];
+    const conditions: Record<string, unknown>[] = [];
 
     // Document type filter
     if (filters.documentTypes && filters.documentTypes.length > 0) {
@@ -758,7 +743,7 @@ export class QdrantManager {
 
     // Year range filter
     if (filters.yearRange) {
-      const yearConditions: FieldCondition[] = [];
+      const yearConditions: Record<string, unknown>[] = [];
       if (filters.yearRange.min !== undefined) {
         yearConditions.push({
           key: 'document_metadata.year',
@@ -864,25 +849,27 @@ export class QdrantManager {
   /**
    * Process raw search results into SearchResult format
    */
-  private processSearchResults(points: Record<string, any>[], options: SearchOptions): SearchResult[] {
+  private processSearchResults(points: Record<string, unknown>[], options: SearchOptions): SearchResult[] {
     return points.map(point => {
+      const payload = point.payload as Record<string, unknown> | undefined;
       const result: SearchResult = {
         id: String(point.id),
-        score: point.score || 0,
-        content: point.payload?.content || '',
-        document_metadata: point.payload?.document_metadata || {} as DocumentMetadata,
-        chunk_metadata: point.payload?.chunk_metadata || {} as ChunkMetadata,
+        score: Number(point.score) || 0,
+        content: String(payload?.content || ''),
+        document_metadata: (payload?.document_metadata as DocumentMetadata) || {} as DocumentMetadata,
+        chunk_metadata: (payload?.chunk_metadata as ChunkMetadata) || {} as ChunkMetadata,
       };
 
       // Add individual vector scores if requested and available
       if (options.includeVectorScores && point.vector_scores) {
-        result.dense_score = point.vector_scores.dense;
-        result.sparse_score = point.vector_scores.sparse;
+        const vectorScores = point.vector_scores as Record<string, unknown>;
+        result.dense_score = Number(vectorScores.dense) || 0;
+        result.sparse_score = Number(vectorScores.sparse) || 0;
       }
 
       // Add highlights if requested and available
       if (options.includeHighlights && point.highlights) {
-        result.highlights = point.highlights;
+        result.highlights = point.highlights as string[];
       }
 
       return result;

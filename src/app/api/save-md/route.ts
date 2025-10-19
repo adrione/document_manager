@@ -71,7 +71,7 @@ export async function POST(request: NextRequest) {
 
     // Initialize local storage client and save markdown
     const storageClient = getLocalStorageClient();
-    const result = await storageClient.saveMarkdown({
+    await storageClient.saveMarkdown({
       markdown: contentToSave,
       filename: filenameToUse || `document-${Date.now()}`
       // No subfolder specified for backward compatibility - saves to root /documents

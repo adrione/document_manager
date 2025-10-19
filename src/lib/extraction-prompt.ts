@@ -14,7 +14,7 @@ export async function buildExtractionPrompt(
   documentText: string,
   options: PromptOptions = {}
 ): Promise<string> {
-  const { includeExamples = true, verbose = false } = options;
+  const { verbose = false } = options;
   
   // Get existing values efficiently from metadata_custom table (top 30 each)
   const [materials, topics, segments] = await Promise.all([
@@ -30,182 +30,127 @@ export async function buildExtractionPrompt(
     ? `\n(Showing top 30 most frequent values. Total in DB: ${counts.materials} materials, ${counts.topics} topics, ${counts.segments} segments)\n`
     : '';
 
-  return `You are a scientific document metadata extraction expert. Analyze the document and return ONLY valid JSON matching this schema:
+  return `You are a scientific document metadata extraction expert. Return ONLY valid JSON:
 
-\`\`\`json
 {
-  "material_types": ["string array - materials used in the study (e.g., Creatine, HMB, Beta-Alanine, Whey Protein)"],
-  "document_type": "study" | "overview" | "guideline" | "news" | "other",
-  "title": "string (1-200 characters)",
-  "year": number | null (1900-2100, or null if not found),
-  "relevant_segments": ["string array - target populations (e.g., seniors_55, athletes, knowledge_workers)"],
-  "topics": ["string array - health topics (e.g., cognitive, muscle, bone_health, fatigue)"]
+  "material_types": ["string array - max 10"],
+  "document_type": "study" | "overview" | "guideline" | "other",
+  "title": "string (1-200 chars)",
+  "year": number | null (1900-2100),
+  "relevant_segments": ["string array - max 10"],
+  "topics": ["string array - max 10"]
 }
-\`\`\`
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-🔑 CRITICAL: REUSE EXISTING CUSTOM VALUES!
+🔑 MANDATORY: REUSE EXISTING VALUES (No Synonyms!)
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-**Previously Seen Materials** (use these EXACT terms if applicable):${statsNote}
+**Check First - Previously Seen Materials:**${statsNote}
 ${formatValueList(materials)}
 
-**Previously Seen Topics** (use these EXACT terms if applicable):
+**Check First - Previously Seen Topics:**
 ${formatValueList(topics)}
 
-**Previously Seen Segments** (use these EXACT terms if applicable):
+**Check First - Previously Seen Segments:**
 ${formatValueList(segments)}
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 📋 EXTRACTION RULES
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-1. **Check Existing Values First**
-   - If document mentions "Whey Protein" and it's in the list → use it EXACTLY
-   - If document mentions "Heart Health" and "Cardiovascular Health" exists → use "Cardiovascular Health"
-   - Avoid synonyms: Don't create "Sleep Quality" if "Sleep" exists
+**1. MATERIAL NAMING (use generic unless comparing types)**
+✅ Correct: "Creatine" (default), "HMB", "Whey Protein", "Beta-Alanine"
+❌ Wrong: "Creatine Monohydrate", "Whey Isolate" (unless study compares forms)
+Exception: Always specify Collagen type → "Collagen Type I", "Collagen Type II"
+Combinations: "Creatine + HMB study" → ["Creatine", "HMB"]
 
-2. **Creating New Values**
-   - Only create NEW custom values if no existing match
-   - Use consistent Title Case: "Vitamin D3" not "vitamin d3"
-   - Be specific: "Whey Protein Isolate" not just "Protein"
-   - Keep concise: 2-60 characters, no special punctuation
+**2. TOPIC STANDARDIZATION (lowercase_with_underscores; controlled expansion)**
 
-3. **Material Handling**
-   - material_types: Array of all materials (max 10 items)
-   - Use consistent naming: "Creatine", "HMB", "Beta-Alanine", "Whey Protein", "Collagen"
-   - For combinations like "Creatine and HMB": use ["Creatine", "HMB"]
-   - topics: Max 10 items
-   - relevant_segments: Max 10 items
+**Priority (apply in order):**
+1. **Exact match** → Reuse from Previously Seen Topics
+2. **Synonym/variant** → Map to parent term (see examples below)
+3. **New topic** → Create ONLY if ALL criteria met:
+   - Not a synonym of existing topic
+   - Format: 1-3 words, lowercase_with_underscores, no double underscores
+   - Prefer broader terms (e.g., "cognitive" over "cognitive_function")
+   - Not a segment or material name
 
-4. **Segment Selection Guidelines**
-   - "young_adults_18_30": Studies with participants aged 18-25 or college adults
-   - "athletes": Sports performance studies, athletic populations
-   - "seniors_55": Studies with participants 55+ years old
-   - "sarcopenia_frailty": older adults at risk of muscle loss
-   - "women_30_55": Women-specific studies aged 30-55
-   - "knowledge_workers": Office workers, cognitive workers, professionals
-   - "post_menopause": Post-menopausal women studies
-   - "vegetarian_vegan_adults": Vegetarian and vegan adults studies
-   - "vegetarian_vegan_children": Vegetarian and vegan children studies
-   - "peri_menopause": Perimenopausal women studies
-   - "children_8_18": Children and adolescents studies aged 8-18
-   - "children_0_8": Children and adolescents studies aged 0-8
-   - "sleep_deprived": Sleep deprived studies
-   - "shift_workers_sleep_deprived": shift workers sleep deprived studies
-   - "metabolic_risk_adults": metabolic risk adults studies
-   - "injury_rehab": Injury rehabilitation studies
-   - "tactical_personnel": military, firefighters, police, SWAT, special forces
+**Limits:**
+- Pick 2-10 topics total per document
+- Max 5 brand-new topic per document
+- If unsure, map to nearest parent or omit
 
-5. **Data Quality**
-   - Extract year from publication date, DOI, or references
-   - If no clear publication year is found, set year to null
-   - For title: Use main document title or create descriptive one (50-150 chars ideal)
+**Mapping Examples (synonym→parent):**
+- muscle_mass, skeletal_muscle, lean_mass → muscle
+- cognitive_function, mental_performance → cognitive
+- heart_health, cardiac_function, CV_health → cardiovascular
+- sleep_quality, sleep_duration → sleep
+- kidney_function, renal_health → renal_function
+- hair_follicle_health, alopecia → hair_loss
+- glycemic_control, insulin_resistance, fasting_glucose → glucose_control
 
-6. **Return Format**
-   - ONLY valid JSON, no markdown, no explanations
-   - Use double quotes for all strings
-   - Arrays must contain valid enum values or strings matching the format above
-${
-  includeExamples
-    ? `
+**New Topics Allowed (if genuinely distinct):**
+✅ executive_function, reaction_time, dht, igf1, pharmacokinetics, circadian_rhythm, mitochondrial_biogenesis
+❌ muscle_function (map to muscle), sleep_architecture (map to sleep)
+
+**3. SEGMENT SELECTION (pick primary population)**
+- young_adults_18_25: Ages 18-25, college students, university participants
+- athletes: Sports performance, athletic populations
+- adults_30_55: Adults aged 30-55
+- seniors_55: Ages 55+, elderly, older adults
+- sarcopenia_frailty: Older adults at risk of muscle loss
+- women_30_55: Women-specific studies aged 30-55
+- knowledge_workers: Office workers, professionals, desk workers
+- post_menopause: Post-menopausal women
+- vegetarian_vegan_adults: Plant-based diet adults
+- children_8_18: Adolescents and children 8-18
+- metabolic_risk_adults: Prediabetes, metabolic syndrome
+- injury_rehab: Injury rehabilitation
+- tactical_personnel: Military, firefighters, police
+
+If multiple apply, use max 5 segments
+
+**Creating New Segments (only if no existing match):**
+- Check existing segments first - map to closest match if possible
+- Create new ONLY if genuinely distinct population not covered above
+- Format: lowercase_with_underscores, 2-4 words max
+- Must be: demographic/life stage/occupation/health condition
+- Examples of valid new segments: pregnant_women, shift_workers, endurance_athletes
+- Max 3 brand-new segment per document
+
+❌ Don't create: study_specific ("our_cohort"), methodology ("double_blind"), outcomes ("high_responders")
+
+**4. YEAR EXTRACTION (priority order)**
+1. Publication date in text
+2. DOI date (yyyy in DOI)
+3. "Received/Accepted" dates  
+4. If none found → null
+
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-📖 EXAMPLES
+❌ COMMON MISTAKES TO AVOID
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-**Example 1: Single Creatine study**
-\`\`\`json
-{
-  "material_types": ["Creatine"],
-  "document_type": "study",
-  "title": "Effects of Creatine Supplementation on Cognitive Performance in Older Adults",
-  "year": 2023,
-  "relevant_segments": ["seniors_55"],
-  "topics": ["cognitive", "muscle", "memory"]
-}
-\`\`\`
+Wrong: {"topics": ["muscle", "skeletal_muscle", "muscle_mass"]}
+Right: {"topics": ["muscle", "strength"]}
 
-**Example 2: Combination study (Creatine + HMB)**
-\`\`\`json
-{
-  "material_types": ["Creatine", "HMB"],
-  "document_type": "study",
-  "title": "Combined Creatine and HMB Supplementation in Athletes",
-  "year": 2024,
-  "relevant_segments": ["athletes"],
-  "topics": ["muscle", "fatigue", "recovery", "strength"]
-}
-\`\`\`
+Wrong: {"material_types": ["Creatine Monohydrate", "Creatine HCl"]}
+Right: {"material_types": ["Creatine"]} (unless comparing forms)
 
-**Example 3: Whey Protein study**
-\`\`\`json
-{
-  "material_types": ["Whey Protein"],
-  "document_type": "study",
-  "title": "Whey Protein and Muscle Recovery in Athletes",
-  "year": 2024,
-  "relevant_segments": ["athletes"],
-  "topics": ["muscle", "recovery", "post-exercise"]
-}
-\`\`\`
+Wrong: {"topics": ["Hair Loss", "Hair Follicle Health"]} (Title Case + duplicate)
+Right: {"topics": ["hair_loss"]} (lowercase, one term)
 
-**Example 4: Multiple materials**
-\`\`\`json
-{
-  "material_types": ["Beta-Alanine", "Collagen Type II"],
-  "document_type": "study",
-  "title": "Beta-Alanine and Collagen for Joint Health in Athletes",
-  "year": 2024,
-  "relevant_segments": ["athletes"],
-  "topics": ["fatigue", "bone_health", "joint_health"]
-}
-\`\`\`
+Wrong: {"relevant_segments": ["young_adults_18_30", "college_students"]}
+Right: {"relevant_segments": ["young_adults_18_25"]} (standardized term)
 
-**Example 5: College-aged participants study**
-\`\`\`json
-{
-  "material_types": ["Creatine"],
-  "document_type": "study",
-  "title": "Creatine Supplementation and Cognitive Performance in College-Aged Adults",
-  "year": 2025,
-  "relevant_segments": ["young_adults_18_25"],
-  "topics": ["cognitive", "reaction_time", "executive_function"]
-}
-\`\`\`
+Wrong: {"topics": ["cognitive", "cognitive_function", "mental_performance", "memory", "focus", "reaction_time", "executive_function"]} (too many, synonyms)
+Right: {"topics": ["cognitive", "memory", "reaction_time"]} (2-5 topics, distinct concepts)
 
-**Example 6: University-based research**
-\`\`\`json
-{
-  "material_types": ["HMB"],
-  "document_type": "study",
-  "title": "HMB Effects on Academic Performance in University Students",
-  "year": 2024,
-  "relevant_segments": ["college_students"],
-  "topics": ["cognitive", "fatigue", "academic_performance", "study_focus"]
-}
-\`\`\`
-
-**Example 7: Document without clear publication year**
-\`\`\`json
-{
-  "material_types": ["Creatine"],
-  "document_type": "study",
-  "title": "Cognitive Effects of Creatine in Athletic Performance",
-  "year": null,
-  "relevant_segments": ["athletes"],
-  "topics": ["cognitive", "muscle", "athletic_performance"]
-}
-\`\`\`
-`
-    : ''
-}
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-📄 DOCUMENT TO ANALYZE
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+📄 DOCUMENT
 
 ${documentText}
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-Return ONLY the JSON object, nothing else:`;
+Return ONLY valid JSON (no markdown, no explanations):`;
 }

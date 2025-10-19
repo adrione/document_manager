@@ -7,7 +7,6 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { UploadBox } from '@/components/UploadBox';
 import { 
   FileText, 
   Database, 
@@ -20,7 +19,8 @@ import {
   Bot,
   RefreshCw,
   Plus,
-  Upload
+  Upload,
+  RefreshCcw
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 
@@ -223,7 +223,7 @@ export default function DocumentsPage() {
       const result = await response.json();
       
       // Initialize progress tracking
-      const progress = result.documents.map((doc: any) => ({
+      const progress = result.documents.map((doc: Record<string, unknown>) => ({
         id: doc.id,
         filename: doc.originalFilename,
         status: 'uploaded' as const
@@ -307,7 +307,7 @@ export default function DocumentsPage() {
           // Update progress with latest statuses
           setUploadProgress(prev => 
             prev.map(doc => {
-              const updated = result.documents.find((d: any) => d.id === doc.id);
+              const updated = result.documents.find((d: Record<string, unknown>) => d.id === doc.id);
               if (!updated) return doc;
 
               // Map database status to UI status
@@ -326,7 +326,7 @@ export default function DocumentsPage() {
           );
 
           // Check if all done
-          const allDone = result.documents.every((d: any) => 
+          const allDone = result.documents.every((d: Record<string, unknown>) => 
             d.status === 'METADATA_EXTRACTED' || d.status === 'ERROR'
           );
 
@@ -401,7 +401,6 @@ export default function DocumentsPage() {
               Refresh
             </Button>
             <Button 
-              variant="outline"
               size="sm"
               onClick={handleUploadClick}
               className="flex items-center gap-2"
@@ -410,10 +409,11 @@ export default function DocumentsPage() {
               Upload
             </Button>
             <Button 
+              variant="outline"
               onClick={handleSyncClick}
               className="flex items-center gap-2"
             >
-              <Plus className="h-4 w-4" />
+              <RefreshCcw className="h-4 w-4" />
               Sync Document
             </Button>
           </div>
@@ -526,9 +526,9 @@ export default function DocumentsPage() {
                   : "Get started by uploading your first document to analyze and manage it with AI."
                 }
               </p>
-              <Button onClick={handleSyncClick} className="flex items-center gap-2">
-                <Plus className="h-4 w-4" />
-                Sync First Document
+              <Button onClick={handleUploadClick} className="flex items-center gap-2">
+                <Upload className="h-4 w-4" />
+                Upload
               </Button>
             </CardContent>
           </Card>

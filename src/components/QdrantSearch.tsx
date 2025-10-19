@@ -111,8 +111,7 @@ export function QdrantSearch({
   }>({ materialTypes: [], topics: [] });
 
   // Debounced search function
-  const debouncedSearch = useCallback(
-    debounce(async (query: string, filters: SearchFilters) => {
+  const performSearch = async (query: string, filters: SearchFilters) => {
       if (!query.trim()) {
         setState(prev => ({ ...prev, results: [], searchResponse: null, error: null }));
         return;
@@ -178,7 +177,10 @@ export function QdrantSearch({
           searchResponse: null,
         }));
       }
-    }, 300),
+    };
+
+  const debouncedSearch = useCallback(
+    debounce(performSearch as (...args: unknown[]) => unknown, 300) as typeof performSearch,
     [maxResults]
   );
 
@@ -638,7 +640,7 @@ export function QdrantSearch({
               <CardContent className="pt-0">
                 {result.chunkMetadata.section_title && (
                   <p className="text-sm font-medium text-muted-foreground mb-2">
-                    Section: "{result.chunkMetadata.section_title}"
+                    Section: &quot;{result.chunkMetadata.section_title}&quot;
                   </p>
                 )}
                 
@@ -692,7 +694,7 @@ export function QdrantSearch({
 }
 
 // Utility function for debouncing
-function debounce<T extends (...args: any[]) => any>(
+function debounce<T extends (...args: unknown[]) => unknown>(
   func: T,
   wait: number
 ): (...args: Parameters<T>) => void {

@@ -116,8 +116,8 @@ const TagInput = ({
   );
 };
 
-// Multi-select component
-const MultiSelect = ({
+// Multi-select component (kept for future use)
+const _MultiSelect = ({
   value = [],
   onValueChange,
   options,

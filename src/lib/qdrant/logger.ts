@@ -9,13 +9,13 @@ export interface LogEntry {
   event: 'document_start' | 'document_completed' | 'search_query' | 'system_event' | 'batch_operation' | 'error';
   documentId?: string;
   message: string;
-  data?: Record<string, any>;
+  data?: Record<string, unknown>;
   duration?: number;
   error?: {
     message: string;
     stack?: string;
     code?: string;
-    context?: Record<string, any>;
+    context?: Record<string, unknown>;
   };
 }
 
@@ -251,7 +251,7 @@ export class QdrantLogger {
   public async logDocumentError(
     documentId: string,
     error: Error,
-    context?: Record<string, any>
+    context?: Record<string, unknown>
   ): Promise<void> {
     if (!this.isInitialized) await this.initialize();
 
@@ -266,7 +266,7 @@ export class QdrantLogger {
       error: {
         message: error.message,
         stack: error.stack,
-        code: (error as any).code,
+        code: (error as unknown as Record<string, unknown>)?.code as string | undefined,
         context,
       },
       data: context,
@@ -296,7 +296,7 @@ export class QdrantLogger {
     await this.writeLog(entry);
   }
 
-  public async logSystemEvent(event: string, details?: Record<string, any>): Promise<void> {
+  public async logSystemEvent(event: string, details?: Record<string, unknown>): Promise<void> {
     if (!this.isInitialized && event !== 'logger_initialized') {
       await this.initialize();
     }
@@ -333,7 +333,7 @@ export class QdrantLogger {
 
   public updateMetrics(key: keyof Metrics, value: number): void {
     if (typeof this.metrics[key] === 'number') {
-      (this.metrics as any)[key] = value;
+      (this.metrics as unknown as Record<string, unknown>)[key] = value;
     }
   }
 
@@ -404,13 +404,13 @@ export const logDocumentStart = (documentId: string, filename: string) =>
 export const logDocumentCompleted = (documentId: string, chunksCreated: number, processingTime: number) =>
   logger.logDocumentCompleted(documentId, chunksCreated, processingTime);
 
-export const logDocumentError = (documentId: string, error: Error, context?: Record<string, any>) =>
+export const logDocumentError = (documentId: string, error: Error, context?: Record<string, unknown>) =>
   logger.logDocumentError(documentId, error, context);
 
 export const logSearchQuery = (query: string, resultCount: number, latency: number) =>
   logger.logSearchQuery(query, resultCount, latency);
 
-export const logSystemEvent = (event: string, details?: Record<string, any>) =>
+export const logSystemEvent = (event: string, details?: Record<string, unknown>) =>
   logger.logSystemEvent(event, details);
 
 export const logBatchOperation = (operation: string, batchSize: number, duration: number) =>

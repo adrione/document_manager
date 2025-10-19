@@ -507,7 +507,7 @@ export class IngestionPipeline {
         const collectionInfo = await this.manager.getCollectionInfo();
         collectionStats = {
           name: this.config.collectionName,
-          totalVectors: collectionInfo.vectors_count || 0,
+          totalVectors: Number(collectionInfo.vectors_count) || 0,
           storageSize: 0, // Not available from basic collection info
           indexStatus: 'ready',
           config: {
@@ -524,11 +524,26 @@ export class IngestionPipeline {
       });
     }
 
+    const loggerMetrics = getMetrics();
+    const metrics: IngestionMetrics = {
+      documentsProcessed: loggerMetrics.documents_processed,
+      chunksCreated: loggerMetrics.chunks_created,
+      tokensProcessed: 0, // Not tracked by logger
+      charactersProcessed: 0, // Not tracked by logger
+      successfulIngestions: loggerMetrics.documents_processed,
+      failedIngestions: loggerMetrics.errors,
+      startTime: loggerMetrics.start_time,
+      endTime: loggerMetrics.end_time,
+      durationMs: loggerMetrics.processing_time_ms,
+      avgTokensPerChunk: loggerMetrics.avg_chunk_size,
+      errors: [], // Convert error count to empty array - detailed errors not tracked
+    };
+
     return {
       isInitialized: this.isInitialized,
       qdrantHealth,
       collectionStats,
-      metrics: getMetrics(),
+      metrics,
       config: {
         collectionName: this.config.collectionName,
         denseModel: this.config.models.dense.name,

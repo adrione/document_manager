@@ -8,7 +8,7 @@ import { auth } from '@/lib/auth';
  * Recreates the Qdrant collection with updated configuration.
  * WARNING: This deletes all existing data!
  */
-export async function POST(request: Request) {
+export async function POST(_request: Request) {
   try {
     // Check authentication
     const session = await auth();

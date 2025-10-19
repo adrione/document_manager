@@ -5,7 +5,10 @@ import { getLlamaClient } from '@/lib/llama';
 
 const prisma = new PrismaClient();
 
-export async function POST(request: NextRequest) {
+// In-memory lock to prevent concurrent processing of the same document
+const processingLocks = new Map<string, boolean>();
+
+export async function POST(_request: NextRequest) {
   try {
     // Check authentication
     const session = await auth();
@@ -35,11 +38,19 @@ export async function POST(request: NextRequest) {
 
     const llamaClient = getLlamaClient();
     let updated = 0;
+    let skipped = 0;
 
     // Check each job status
     for (const doc of documents) {
       try {
         if (!doc.jobId) continue;
+
+        // Check if this document is already being processed
+        if (processingLocks.get(doc.id)) {
+          console.log(`⏭️  Skipping ${doc.id} - already being processed`);
+          skipped++;
+          continue;
+        }
 
         // Get job status from LlamaParse (includes result data when complete)
         const jobStatus = await llamaClient.getJobStatus(doc.jobId);
@@ -48,18 +59,34 @@ export async function POST(request: NextRequest) {
         if (jobStatus.status === 'SUCCESS' && jobStatus.markdown) {
           console.log(`✅ Job ${doc.jobId} completed, processing result...`);
 
-          // Update document with parsed content
-          await prisma.document.update({
-            where: { id: doc.id },
-            data: {
-              markdown: jobStatus.markdown,
-              parseTokens: jobStatus.tokens,
-              parseCostEstimate: jobStatus.costEstimate,
-              status: 'PARSED'
-            }
-          });
+          // Set lock before processing
+          processingLocks.set(doc.id, true);
 
-          console.log(`📄 Document ${doc.id} updated with parsed content`);
+          try {
+            // Double-check document status hasn't changed (race condition protection)
+            const currentDoc = await prisma.document.findUnique({
+              where: { id: doc.id },
+              select: { status: true }
+            });
+
+            if (currentDoc?.status !== 'PARSING') {
+              console.log(`⏭️  Document ${doc.id} already processed (status: ${currentDoc?.status})`);
+              processingLocks.delete(doc.id);
+              continue;
+            }
+
+            // Update document with parsed content
+            await prisma.document.update({
+              where: { id: doc.id },
+              data: {
+                markdown: jobStatus.markdown,
+                parseTokens: jobStatus.tokens,
+                parseCostEstimate: jobStatus.costEstimate,
+                status: 'PARSED'
+              }
+            });
+
+            console.log(`📄 Document ${doc.id} updated with parsed content`);
 
             // Trigger metadata extraction
             try {
@@ -114,13 +141,54 @@ export async function POST(request: NextRequest) {
                   }
 
                   console.log(`💾 Files saved for ${doc.id}`);
+
+                  // Update metadata_custom table with new values
+                  try {
+                    const { upsertCustomMetadata, getCustomTypeCounts } = await import('@/lib/dynamic-values');
+                    
+                    // Update materials
+                    if (extractionResult.metadata.material_types && extractionResult.metadata.material_types.length > 0) {
+                      for (const material of extractionResult.metadata.material_types) {
+                        await upsertCustomMetadata('material', material);
+                      }
+                      console.log(`📝 Materials: [${extractionResult.metadata.material_types.join(', ')}]`);
+                    }
+                    
+                    // Update topics
+                    if (extractionResult.metadata.topics && extractionResult.metadata.topics.length > 0) {
+                      for (const topic of extractionResult.metadata.topics) {
+                        await upsertCustomMetadata('topic', topic);
+                      }
+                      console.log(`📝 Topics: [${extractionResult.metadata.topics.join(', ')}]`);
+                    }
+                    
+                    // Update segments
+                    if (extractionResult.metadata.relevant_segments && extractionResult.metadata.relevant_segments.length > 0) {
+                      for (const segment of extractionResult.metadata.relevant_segments) {
+                        await upsertCustomMetadata('segment', segment);
+                      }
+                      console.log(`📝 Segments: [${extractionResult.metadata.relevant_segments.join(', ')}]`);
+                    }
+                    
+                    // Log total counts
+                    const counts = await getCustomTypeCounts();
+                    console.log(`📊 Total custom values - Materials: ${counts.materials}, Topics: ${counts.topics}, Segments: ${counts.segments}`);
+                    
+                  } catch (metadataUpdateError) {
+                    console.error(`❌ Error updating metadata_custom table:`, metadataUpdateError);
+                    // Don't fail the extraction if metadata_custom update fails
+                  }
                 }
               }
-          } catch (metadataError) {
-            console.error(`Failed to extract metadata for ${doc.id}:`, metadataError);
-          }
+            } catch (metadataError) {
+              console.error(`Failed to extract metadata for ${doc.id}:`, metadataError);
+            }
 
-          updated++;
+            updated++;
+          } finally {
+            // Release lock after processing
+            processingLocks.delete(doc.id);
+          }
         } else if (jobStatus.status === 'ERROR') {
           // Job failed
           await prisma.document.update({
@@ -138,12 +206,13 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    console.log(`✅ Checked ${documents.length} jobs, updated ${updated}`);
+    console.log(`✅ Checked ${documents.length} jobs, updated ${updated}, skipped ${skipped}`);
 
     return NextResponse.json({
       success: true,
       checked: documents.length,
-      updated
+      updated,
+      skipped
     });
 
   } catch (error) {

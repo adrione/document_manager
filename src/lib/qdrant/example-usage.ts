@@ -12,12 +12,12 @@ import {
   IngestionPipeline,
   createIngestionPipeline,
   pipeline,
-  DocumentMetadata,
-  SearchOptions,
   PipelineOptions,
   ProcessingResult,
   BatchProcessingResult,
 } from './pipeline';
+
+import { DocumentMetadata, SearchOptions } from './types';
 
 // Example document metadata
 const sampleMetadata: DocumentMetadata = {
@@ -128,8 +128,8 @@ async function processSingleDocument() {
       isInitialized: stats.isInitialized,
       qdrantHealthy: stats.qdrantHealth.isAvailable,
       totalVectors: stats.collectionStats?.totalVectors || 0,
-      documentsProcessed: stats.metrics.documents_processed,
-      chunksCreated: stats.metrics.chunks_created,
+      documentsProcessed: stats.metrics.documentsProcessed,
+      chunksCreated: stats.metrics.chunksCreated,
     });
 
   } catch (error) {
@@ -277,12 +277,10 @@ async function manageDocuments() {
       collectionExists: stats.qdrantHealth.collectionStatus === 'exists',
       totalVectors: stats.collectionStats?.totalVectors || 0,
       metrics: {
-        documentsProcessed: stats.metrics.documents_processed,
-        chunksCreated: stats.metrics.chunks_created,
-        searchQueries: stats.metrics.search_queries,
-        errors: stats.metrics.errors,
-        avgChunkSize: Math.round(stats.metrics.avg_chunk_size || 0),
-        avgProcessingTime: Math.round(stats.metrics.avg_processing_time_per_doc || 0),
+        documentsProcessed: stats.metrics.documentsProcessed,
+        chunksCreated: stats.metrics.chunksCreated,
+        tokensProcessed: stats.metrics.tokensProcessed,
+        charactersProcessed: stats.metrics.charactersProcessed,
       },
     });
 

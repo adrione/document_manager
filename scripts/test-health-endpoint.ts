@@ -7,10 +7,7 @@
  * and validates its functionality in different scenarios.
  */
 
-import { config } from 'dotenv';
-
-// Load environment variables
-config();
+// Use Node.js built-in environment variables (loaded by Next.js)
 
 const API_BASE = process.env.NEXTAUTH_URL || 'http://localhost:3000';
 const HEALTH_ENDPOINT = `${API_BASE}/api/qdrant/health`;
@@ -115,7 +112,7 @@ function displayHealthResults(data: HealthResponse, response: Response) {
     console.log(`${checkEmoji} ${checkName.toUpperCase()}`);
     console.log(`   Message: ${check.message}`);
     
-    if (check.latency) {
+    if ('latency' in check && check.latency) {
       console.log(`   Latency: ${check.latency}ms`);
     }
     

@@ -397,7 +397,7 @@ export default function SyncPage() {
                       throw new Error(errorData.details || `HTTP ${response.status}: ${response.statusText}`);
                     }
                     
-                    const result = await response.json();
+                    await response.json();
                     
                     toast({
                       title: "✅ Collection Recreated Successfully",

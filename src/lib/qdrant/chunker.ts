@@ -432,7 +432,6 @@ function getOverlapText(text: string, overlapTokens: number): string {
   
   // Start from the end and work backwards until we reach the token limit
   let overlapText = '';
-  let tokenCount = 0;
   
   for (let i = words.length - 1; i >= 0; i--) {
     const testText = words.slice(i).join(' ');
@@ -440,7 +439,6 @@ function getOverlapText(text: string, overlapTokens: number): string {
     
     if (testTokens <= overlapTokens) {
       overlapText = testText;
-      tokenCount = testTokens;
     } else {
       break;
     }
@@ -485,7 +483,6 @@ export function chunkByHeaders(text: string, metadata: DocumentMetadata): Qdrant
     }
     
     let globalChunkIndex = 0;
-    let previousChunkText = '';
     
     // Process each section
     for (const section of sections) {
@@ -558,7 +555,6 @@ export function chunkByHeaders(text: string, metadata: DocumentMetadata): Qdrant
         };
         
         chunks.push(qdrantChunk);
-        previousChunkText = chunkContent;
         globalChunkIndex++;
       }
     }
