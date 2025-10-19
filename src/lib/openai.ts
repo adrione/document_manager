@@ -192,7 +192,7 @@ export class OpenAIClient {
         usage?: { prompt_tokens: number; completion_tokens: number; total_tokens: number };
       }> = [];
       
-      let totalUsage = {
+      const totalUsage = {
         prompt_tokens: 0,
         completion_tokens: 0,
         total_tokens: 0

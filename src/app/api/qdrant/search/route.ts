@@ -43,7 +43,6 @@ const SearchRequestSchema = z.object({
         message: 'Year range minimum must be less than or equal to maximum'
       })
       .optional(),
-    isCoreReference: z.boolean().optional()
   }).optional()
 });
 
@@ -60,7 +59,6 @@ interface SearchResult {
     year?: number;
     materialTypes: string[];
     topics: string[];
-    isCoreReference: boolean;
   };
   chunkMetadata: {
     section_title: string;
@@ -98,7 +96,6 @@ function formatQdrantResults(qdrantResults: QdrantSearchResult[]): SearchResult[
       year: result.document_metadata.year ?? undefined,
       materialTypes: result.document_metadata.materialTypes || [],
       topics: result.document_metadata.topics || [],
-      isCoreReference: result.document_metadata.isCoreReference || false,
     },
     chunkMetadata: {
       section_title: result.chunk_metadata.section_title || '',
@@ -142,10 +139,6 @@ function buildQdrantFilters(apiFilters: Record<string, unknown> | undefined) {
       min: apiFilters.yearRange[0],
       max: apiFilters.yearRange[1]
     };
-  }
-
-  if (apiFilters.isCoreReference !== undefined) {
-    qdrantFilters.isCoreReference = apiFilters.isCoreReference;
   }
 
   return Object.keys(qdrantFilters).length > 0 ? qdrantFilters : undefined;

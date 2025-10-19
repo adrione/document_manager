@@ -221,7 +221,6 @@ interface DocumentData {
   year?: number;
   relevantSegments?: string;     // JSON array of segments
   topics?: string;               // JSON array of topics
-  isCoreReference: boolean;
   parseTokens?: number;
   parseCostEstimate?: number;
   isQdrantSynced: boolean;

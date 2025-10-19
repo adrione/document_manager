@@ -368,7 +368,7 @@ export default function SyncPage() {
               <div className="mb-3">
                 <p className="font-medium">Reset Sync Flags</p>
                 <p className="text-sm text-muted-foreground">
-                  Reset all document sync flags to force a complete re-sync. This doesn't delete vector data, just marks all documents as not synced.
+                  Reset all document sync flags to force a complete re-sync. This doesn&apos;t delete vector data, just marks all documents as not synced.
                 </p>
               </div>
               <Button 

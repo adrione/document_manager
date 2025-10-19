@@ -22,7 +22,6 @@ interface SearchResult {
     year?: number;
     materialTypes: string[];
     topics: string[];
-    isCoreReference: boolean;
   };
   chunkMetadata: {
     section_title: string;
@@ -50,7 +49,6 @@ interface SearchFilters {
   topics?: string[];
   year?: number;
   yearRange?: [number, number];
-  isCoreReference?: boolean;
 }
 
 interface QdrantSearchProps {
@@ -473,9 +471,7 @@ export function QdrantSearch({
               <label className="flex items-center space-x-2 text-sm">
                 <input
                   type="checkbox"
-                  checked={state.filters.isCoreReference || false}
                   onChange={(e) => updateFilters({
-                    isCoreReference: e.target.checked ? true : undefined
                   })}
                   className="rounded border-gray-300"
                 />
@@ -621,14 +617,6 @@ export function QdrantSearch({
                       )}
                       <span>•</span>
                       <span>Score: {result.score.toFixed(2)}</span>
-                      {result.documentMetadata.isCoreReference && (
-                        <>
-                          <span>•</span>
-                          <Badge variant="secondary" className="text-xs">
-                            Core Reference
-                          </Badge>
-                        </>
-                      )}
                     </div>
                   </div>
                   <Button variant="ghost" size="sm" className="ml-4">
