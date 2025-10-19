@@ -31,7 +31,6 @@ interface DatabaseDocument {
   materialTypes: string | null;
   topics: string | null;
   relevantSegments: string | null;
-  isCoreReference: boolean;
 }
 
 /**
@@ -143,8 +142,7 @@ export async function POST() {
         year: true,
         materialTypes: true,
         topics: true,
-        relevantSegments: true,
-        isCoreReference: true
+        relevantSegments: true
       },
       // Limit batch size for performance and memory management
       take: 50
@@ -196,8 +194,7 @@ export async function POST() {
           year: doc.year,
           materialTypes: doc.materialTypes ? JSON.parse(doc.materialTypes) : [],
           topics: doc.topics ? JSON.parse(doc.topics) : [],
-          relevantSegments: doc.relevantSegments ? JSON.parse(doc.relevantSegments) : [],
-          isCoreReference: doc.isCoreReference
+          relevantSegments: doc.relevantSegments ? JSON.parse(doc.relevantSegments) : []
         };
 
         const markdownContent = doc.markdownCleaned!;

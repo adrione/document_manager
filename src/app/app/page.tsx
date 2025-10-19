@@ -35,7 +35,6 @@ interface DocumentListItem {
   documentType?: string;
   title?: string;
   year?: number;
-  isCoreReference: boolean;
   parseTokens?: number;
   parseCostEstimate?: number;
   errorMessage?: string;
@@ -591,11 +590,6 @@ export default function DocumentsPage() {
                       {doc.year && (
                         <Badge variant="secondary" className="text-xs">
                           {doc.year}
-                        </Badge>
-                      )}
-                      {doc.isCoreReference && (
-                        <Badge variant="default" className="text-xs">
-                          Core Reference
                         </Badge>
                       )}
                     </div>

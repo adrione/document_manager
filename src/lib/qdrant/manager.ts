@@ -211,7 +211,6 @@ export class QdrantManager {
         { field: 'document_metadata.documentType', type: 'keyword' as const },
         { field: 'document_metadata.materialTypes', type: 'keyword' as const },
         { field: 'document_metadata.year', type: 'integer' as const },
-        { field: 'document_metadata.isCoreReference', type: 'bool' as const },
         
         // Chunk metadata indexes
         { field: 'chunk_metadata.source_file', type: 'keyword' as const },
@@ -784,14 +783,6 @@ export class QdrantManager {
       conditions.push({
         key: 'document_metadata.relevantSegments',
         match: { any: filters.relevantSegments },
-      });
-    }
-
-    // Core reference filter
-    if (filters.isCoreReference !== undefined) {
-      conditions.push({
-        key: 'document_metadata.isCoreReference',
-        match: { value: filters.isCoreReference },
       });
     }
 

@@ -42,9 +42,6 @@ export interface DocumentMetadata {
    * Examples: ["Methods", "Results", "Discussion"]
    */
   relevantSegments: string[];
-  
-  /** Whether this document is marked as a core reference */
-  isCoreReference: boolean;
 }
 
 /**
@@ -126,9 +123,6 @@ export interface SearchFilters {
   
   /** Filter by relevant segments */
   relevantSegments?: string[];
-  
-  /** Filter by core reference status */
-  isCoreReference?: boolean;
   
   /** Filter by specific document IDs */
   documentIds?: string[];

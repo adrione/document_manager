@@ -29,7 +29,6 @@ const sampleMetadata: DocumentMetadata = {
   materialTypes: ['Creatine', 'Supplementation'],
   topics: ['Exercise Performance', 'Muscle Growth', 'Safety'],
   relevantSegments: ['Methods', 'Results', 'Discussion'],
-  isCoreReference: true,
 };
 
 const sampleMarkdown = `
@@ -214,7 +213,6 @@ async function searchDocuments() {
       filters: {
         documentTypes: ['study'],
         materialTypes: ['Creatine'],
-        isCoreReference: true,
         yearRange: { min: 2020, max: 2024 },
       },
       includeHighlights: true,
