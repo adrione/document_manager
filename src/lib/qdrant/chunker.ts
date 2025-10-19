@@ -488,12 +488,59 @@ export function chunkByHeaders(text: string, metadata: DocumentMetadata): Qdrant
     for (const section of sections) {
       let sectionChunks: string[] = [];
       
-      if (section.tokenCount <= TARGET_CHUNK_SIZE) {
+      // IMPORTANT: Recount tokens from actual content (don't trust pre-calculated value)
+      const actualTokenCount = countTokens(section.content);
+      
+      if (actualTokenCount <= TARGET_CHUNK_SIZE) {
         // Section fits in one chunk
+        console.log(`   Section "${section.title}" fits in one chunk (${actualTokenCount} tokens)`);
         sectionChunks = [section.content];
       } else {
         // Split large section
+        console.log(`   Section "${section.title}" needs splitting (${actualTokenCount} tokens > ${TARGET_CHUNK_SIZE})`);
         sectionChunks = splitSection(section.content, TARGET_CHUNK_SIZE, OVERLAP_SIZE);
+        
+        // Verify split actually worked
+        const oversizedChunks = sectionChunks.filter(chunk => countTokens(chunk) > MAX_CHUNK_SIZE);
+        if (oversizedChunks.length > 0) {
+          console.error(`   ❌ WARNING: splitSection failed to split properly!`);
+          oversizedChunks.forEach((chunk, idx) => {
+            const tokens = countTokens(chunk);
+            console.error(`      Oversized chunk ${idx}: ${tokens} tokens (max: ${MAX_CHUNK_SIZE})`);
+          });
+          
+          // Emergency: Force split oversized chunks by character count
+          const repairedChunks: string[] = [];
+          for (const chunk of sectionChunks) {
+            const chunkTokens = countTokens(chunk);
+            if (chunkTokens > MAX_CHUNK_SIZE) {
+              console.log(`   🔧 Force-splitting oversized chunk (${chunkTokens} tokens)...`);
+              // Split by sentences as last resort
+              const sentences = chunk.split(/(?<=[.!?])\s+/);
+              let currentChunk = '';
+              let currentTokens = 0;
+              
+              for (const sentence of sentences) {
+                const sentenceTokens = countTokens(sentence);
+                if (currentTokens + sentenceTokens > TARGET_CHUNK_SIZE && currentChunk) {
+                  repairedChunks.push(currentChunk.trim());
+                  currentChunk = sentence;
+                  currentTokens = sentenceTokens;
+                } else {
+                  currentChunk += (currentChunk ? ' ' : '') + sentence;
+                  currentTokens += sentenceTokens;
+                }
+              }
+              if (currentChunk.trim()) {
+                repairedChunks.push(currentChunk.trim());
+              }
+            } else {
+              repairedChunks.push(chunk);
+            }
+          }
+          sectionChunks = repairedChunks;
+          console.log(`   ✅ Force-split complete: ${sectionChunks.length} chunks`);
+        }
       }
       
       // Create chunk objects for each section chunk
@@ -502,31 +549,48 @@ export function chunkByHeaders(text: string, metadata: DocumentMetadata): Qdrant
         
         // Handle small chunks intelligently
         const tokenCount = countTokens(chunkContent);
+        
+        console.log(`📊 Processing chunk ${i}: ${tokenCount} tokens from section: ${section.title}`);
+        
         if (tokenCount < MIN_CHUNK_SIZE) {
           // Try merging with next chunk to preserve context
           const nextChunkIndex = i + 1;
           if (nextChunkIndex < sectionChunks.length) {
             const nextChunk = sectionChunks[nextChunkIndex].trim();
-            const mergedContent = chunkContent + '\n\n' + nextChunk;
-            const mergedTokens = countTokens(mergedContent);
+            const nextChunkTokens = countTokens(nextChunk);
             
-            // If merge stays within limits, do it
-            if (mergedTokens <= MAX_CHUNK_SIZE) {
-              console.log(`🔗 Merging small chunk (${tokenCount} tokens) with next chunk from section: ${section.title}`);
-              // Replace next chunk with merged version and skip current
-              sectionChunks[nextChunkIndex] = mergedContent;
-              continue;
+            console.log(`   └─ Small chunk detected. Next chunk has ${nextChunkTokens} tokens`);
+            
+            // IMPORTANT: Only merge if BOTH chunks are small AND combined size is safe
+            // Don't merge if next chunk is already large (might have been merged before)
+            if (nextChunkTokens < MAX_CHUNK_SIZE - 100) { // Leave buffer for merging
+              const mergedContent = chunkContent + '\n\n' + nextChunk;
+              const mergedTokens = countTokens(mergedContent);
+              
+              console.log(`   └─ Merge check: ${tokenCount} + ${nextChunkTokens} = ${mergedTokens} tokens (limit: ${MAX_CHUNK_SIZE})`);
+              
+              // If merge stays within limits, do it
+              if (mergedTokens <= MAX_CHUNK_SIZE) {
+                console.log(`   ✅ MERGE SUCCESS: Creating merged chunk of ${mergedTokens} tokens`);
+                // Replace next chunk with merged version and skip current
+                sectionChunks[nextChunkIndex] = mergedContent;
+                continue;
+              } else {
+                console.log(`   ❌ MERGE BLOCKED: Would exceed limit (${mergedTokens} > ${MAX_CHUNK_SIZE})`);
+              }
+            } else {
+              console.log(`   ❌ MERGE BLOCKED: Next chunk too large (${nextChunkTokens} >= ${MAX_CHUNK_SIZE - 100})`);
             }
           }
           
           // Can't merge - decide to keep or skip based on size
           if (tokenCount < TINY_CHUNK_THRESHOLD) {
-            console.warn(`⏭️  Skipping tiny chunk (${tokenCount} tokens) from section: ${section.title}`);
+            console.log(`   ⏭️  SKIPPING: Chunk too tiny (${tokenCount} < ${TINY_CHUNK_THRESHOLD} tokens)`);
             continue;
           }
           
           // Keep medium-small chunks (15-100 tokens) - they have meaningful content
-          console.log(`✅ Keeping small chunk (${tokenCount} tokens) from section: ${section.title}`);
+          console.log(`   ✅ KEEPING: Small but meaningful chunk (${tokenCount} tokens)`);
         }
         
         // splitSection already handles overlap, so use content as-is
@@ -565,7 +629,14 @@ export function chunkByHeaders(text: string, metadata: DocumentMetadata): Qdrant
       chunk.chunk_metadata.total_chunks = totalChunks;
     });
     
-    console.log(`Successfully created ${totalChunks} chunks from document: ${metadata.filename}`);
+    // Log all final chunk sizes for debugging
+    console.log(`\n📋 Final chunk summary for ${metadata.filename}:`);
+    chunks.forEach((chunk, idx) => {
+      const tokens = chunk.chunk_metadata.token_count;
+      const status = tokens > MAX_CHUNK_SIZE ? '❌ OVERSIZED' : tokens > MAX_CHUNK_SIZE - 50 ? '⚠️  NEAR LIMIT' : '✅';
+      console.log(`   Chunk ${idx}: ${tokens} tokens ${status}`);
+    });
+    console.log(`Successfully created ${totalChunks} chunks from document: ${metadata.filename}\n`);
     
     return chunks;
     

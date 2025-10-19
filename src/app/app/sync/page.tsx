@@ -48,6 +48,7 @@ export default function SyncPage() {
   const [syncProgress, setSyncProgress] = useState('');
   const [progressPercentage, setProgressPercentage] = useState(0);
   const [isRecreating, setIsRecreating] = useState(false);
+  const [isResettingFlags, setIsResettingFlags] = useState(false);
 
   const handleBackToDashboard = () => {
     router.push('/app');
@@ -362,6 +363,69 @@ export default function SyncPage() {
               </div>
             )}
 
+            {/* Reset Sync Flags Section */}
+            <div className="pt-6 mt-6 border-t">
+              <div className="mb-3">
+                <p className="font-medium">Reset Sync Flags</p>
+                <p className="text-sm text-muted-foreground">
+                  Reset all document sync flags to force a complete re-sync. This doesn't delete vector data, just marks all documents as not synced.
+                </p>
+              </div>
+              <Button 
+                variant="outline"
+                disabled={isResettingFlags}
+                onClick={async () => {
+                  if (isResettingFlags) return;
+                  
+                  if (!confirm('Reset all document sync flags? This will mark all documents as not synced, allowing them to be synced again.')) {
+                    return;
+                  }
+                  
+                  setIsResettingFlags(true);
+                  
+                  try {
+                    toast({
+                      title: "Resetting sync flags...",
+                      description: "Please wait while we reset all document sync flags."
+                    });
+
+                    const response = await fetch('/api/qdrant/reset-flags', {
+                      method: 'POST',
+                    });
+                    
+                    if (!response.ok) {
+                      const errorData = await response.json().catch(() => ({}));
+                      throw new Error(errorData.error || `HTTP ${response.status}: ${response.statusText}`);
+                    }
+                    
+                    const data = await response.json();
+                    
+                    toast({
+                      title: "✅ Sync Flags Reset",
+                      description: `Reset ${data.count} document(s). You can now sync them again.`,
+                      duration: 5000,
+                    });
+                  } catch (error) {
+                    console.error('Reset flags error:', error);
+                    
+                    const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
+                    toast({
+                      title: "❌ Reset Failed",
+                      description: `Failed to reset sync flags: ${errorMessage}`,
+                      variant: "destructive",
+                      duration: 8000
+                    });
+                  } finally {
+                    setIsResettingFlags(false);
+                  }
+                }}
+                className="w-full"
+              >
+                <RefreshCw className={`h-4 w-4 mr-2 ${isResettingFlags ? 'animate-spin' : ''}`} />
+                {isResettingFlags ? 'Resetting Flags...' : 'Reset All Sync Flags'}
+              </Button>
+            </div>
+
             {/* Recreate Collection Section */}
             <div className="pt-6 mt-6 border-t">
               <div className="mb-3">
@@ -455,48 +519,6 @@ export default function SyncPage() {
           </div>
         )}
 
-        {/* Information Section */}
-        <Card className="mt-6">
-          <CardHeader>
-            <CardTitle className="text-lg">About Qdrant Sync</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid md:grid-cols-2 gap-4">
-              <div>
-                <h4 className="font-semibold mb-2">What gets synced?</h4>
-                <ul className="space-y-1 text-sm text-muted-foreground">
-                  <li>• Documents with extracted metadata</li>
-                  <li>• Cleaned markdown content</li>
-                  <li>• Document titles and types</li>
-                  <li>• Material types and topics</li>
-                  <li>• Core reference indicators</li>
-                </ul>
-              </div>
-              <div>
-                <h4 className="font-semibold mb-2">Benefits of syncing</h4>
-                <ul className="space-y-1 text-sm text-muted-foreground">
-                  <li>• Semantic search capabilities</li>
-                  <li>• Vector similarity matching</li>
-                  <li>• Advanced content retrieval</li>
-                  <li>• Document clustering</li>
-                  <li>• Enhanced search accuracy</li>
-                </ul>
-              </div>
-            </div>
-            
-            <div className="mt-4 p-3 bg-blue-50 dark:bg-blue-950/20 rounded border border-blue-200 dark:border-blue-800">
-              <div className="flex items-start gap-2">
-                <Clock className="h-4 w-4 text-blue-500 mt-0.5" />
-                <div className="text-sm">
-                  <p className="font-medium text-blue-700 dark:text-blue-300">Processing Time</p>
-                  <p className="text-blue-600 dark:text-blue-400">
-                    Sync time depends on document count and size. Typical processing: 1-2 documents per second.
-                  </p>
-                </div>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
       </div>
     </div>
   );
