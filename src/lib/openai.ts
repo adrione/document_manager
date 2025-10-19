@@ -97,6 +97,7 @@ REMOVE these sections completely:
 
 KEEP these sections:
 - Title and abstract
+- DOI (with doi.org/xxx url or DOI: xxx)
 - Introduction / Background
 - Methods / Methodology / Materials and Methods
 - Results / Findings
