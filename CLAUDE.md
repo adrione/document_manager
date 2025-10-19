@@ -9,6 +9,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `npm start`: Start the production server
 - `npm run lint`: Run ESLint to check code quality
 
+
 ## Architecture Overview
 
 This is a Next.js 15.5.4 application using the App Router architecture with TypeScript and Tailwind CSS v4. Documents are stored locally in a `documents/` folder that is excluded from Git.
