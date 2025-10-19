@@ -20,11 +20,15 @@ export class OpenAIClient {
     }
 
     this.client = new OpenAI({
-      apiKey
+      apiKey,
+      timeout: 20 * 60 * 1000, // 20 minutes timeout for large documents
+      maxRetries: 2,
     });
   }
 
   async cleanDocument(markdown: string): Promise<{ content: string; usage?: { prompt_tokens: number; completion_tokens: number; total_tokens: number } }> {
+    const MAX_CHUNK_SIZE = 400000; // 400k characters per chunk
+    
     try {
       console.log(`🧹 Starting OpenAI document cleaning...`);
       console.log(`📄 Original content length: ${markdown.length} characters`);
@@ -34,10 +38,10 @@ export class OpenAIClient {
         return { content: markdown };
       }
 
-      // Skip cleaning for very short documents
-      if (markdown.length < 1000) {
-        console.log(`📋 Document too short (${markdown.length} chars), skipping cleaning`);
-        return { content: markdown };
+      // Check if document needs chunking
+      if (markdown.length > MAX_CHUNK_SIZE) {
+        console.log(`📦 Document too large (${markdown.length} chars), processing in chunks of ${MAX_CHUNK_SIZE} chars`);
+        return await this.cleanDocumentInChunks(markdown, MAX_CHUNK_SIZE);
       }
 
       const cleaningPrompt = this.buildCleaningPrompt(markdown);
@@ -78,8 +82,183 @@ export class OpenAIClient {
 
     } catch (error) {
       console.error('❌ Document cleaning failed:', error);
+      
+      // Check for specific error types
+      if (error instanceof Error) {
+        if (error.message.includes('timeout') || error.message.includes('timed out')) {
+          console.error('⏱️  TIMEOUT: OpenAI API call exceeded 5 minute timeout');
+        } else if (error.message.includes('rate limit')) {
+          console.error('🚫 RATE LIMIT: OpenAI API rate limit exceeded');
+        } else if (error.message.includes('context length') || error.message.includes('maximum context')) {
+          console.error('📏 CONTEXT LENGTH ERROR: Document too large for model context window');
+        } else {
+          console.error('💥 ERROR DETAILS:', error.message);
+        }
+      }
+      
       console.log('🔄 Falling back to original content');
       return { content: markdown }; // Fallback to original
+    }
+  }
+
+  private async cleanSingleChunk(
+    chunk: string, 
+    chunkIndex: number, 
+    totalChunks: number
+  ): Promise<{ content: string; usage?: { prompt_tokens: number; completion_tokens: number; total_tokens: number } }> {
+    const MAX_RETRIES = 2;
+    let chunkCleaned: string | null = null;
+    let chunkUsage: { prompt_tokens: number; completion_tokens: number; total_tokens: number } | null = null;
+    
+    console.log(`🔄 Processing chunk ${chunkIndex + 1}/${totalChunks} (${chunk.length} chars)...`);
+    
+    // Retry logic for each chunk
+    for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+      try {
+        if (attempt > 1) {
+          console.log(`   🔁 Retry attempt ${attempt}/${MAX_RETRIES} for chunk ${chunkIndex + 1}...`);
+        }
+        
+        const cleaningPrompt = this.buildCleaningPrompt(chunk);
+        
+        const response = await this.client.chat.completions.create({
+          model: 'gpt-5-mini',
+          messages: [
+            {
+              role: 'system',
+              content: 'You are a document cleaning expert specialized in academic and research documents.'
+            },
+            {
+              role: 'user',
+              content: cleaningPrompt
+            }
+          ],
+          temperature: 1,
+          max_completion_tokens: 80000
+        });
+        
+        chunkCleaned = response.choices[0]?.message?.content?.trim() || null;
+        chunkUsage = response.usage || null;
+        
+        if (chunkCleaned) {
+          console.log(`✅ Chunk ${chunkIndex + 1} cleaned: ${chunk.length} → ${chunkCleaned.length} chars`);
+          break; // Success, exit retry loop
+        } else {
+          console.warn(`⚠️  Chunk ${chunkIndex + 1} returned empty on attempt ${attempt}`);
+          if (attempt === MAX_RETRIES) {
+            console.warn(`⚠️  All retries exhausted for chunk ${chunkIndex + 1}, keeping original`);
+          }
+        }
+        
+      } catch (chunkError) {
+        console.error(`❌ Chunk ${chunkIndex + 1} failed on attempt ${attempt}:`, chunkError instanceof Error ? chunkError.message : chunkError);
+        
+        if (attempt === MAX_RETRIES) {
+          console.error(`❌ All ${MAX_RETRIES} retries failed for chunk ${chunkIndex + 1}, keeping original content`);
+        }
+      }
+    }
+    
+    // Return cleaned or original chunk
+    if (chunkCleaned) {
+      return { content: chunkCleaned, usage: chunkUsage || undefined };
+    } else {
+      console.log(`🔄 Keeping original content for chunk ${chunkIndex + 1}`);
+      return { content: chunk };
+    }
+  }
+
+  private async cleanDocumentInChunks(markdown: string, chunkSize: number): Promise<{ content: string; usage?: { prompt_tokens: number; completion_tokens: number; total_tokens: number } }> {
+    const BATCH_SIZE = 3; // Process 3 chunks in parallel
+    
+    try {
+      const chunks: string[] = [];
+      let position = 0;
+      
+      // Split document into chunks
+      while (position < markdown.length) {
+        const chunk = markdown.substring(position, position + chunkSize);
+        chunks.push(chunk);
+        position += chunkSize;
+      }
+      
+      console.log(`📦 Split document into ${chunks.length} chunks`);
+      console.log(`⚡ Processing in batches of ${BATCH_SIZE} for faster results`);
+      
+      // Store results with their original index to maintain order
+      const results: Array<{
+        index: number;
+        content: string;
+        usage?: { prompt_tokens: number; completion_tokens: number; total_tokens: number };
+      }> = [];
+      
+      let totalUsage = {
+        prompt_tokens: 0,
+        completion_tokens: 0,
+        total_tokens: 0
+      };
+      
+      // Process chunks in batches
+      for (let batchStart = 0; batchStart < chunks.length; batchStart += BATCH_SIZE) {
+        const batchEnd = Math.min(batchStart + BATCH_SIZE, chunks.length);
+        const batchSize = batchEnd - batchStart;
+        
+        console.log(`\n🔄 Processing batch: chunks ${batchStart + 1}-${batchEnd} (${batchSize} chunks in parallel)...`);
+        
+        // Create promises for this batch
+        const batchPromises = [];
+        for (let i = batchStart; i < batchEnd; i++) {
+          batchPromises.push(this.cleanSingleChunk(chunks[i], i, chunks.length));
+        }
+        
+        // Wait for all chunks in this batch to complete
+        const batchResults = await Promise.allSettled(batchPromises);
+        
+        // Process results
+        batchResults.forEach((result, batchIdx) => {
+          const chunkIndex = batchStart + batchIdx;
+          
+          if (result.status === 'fulfilled') {
+            results.push({
+              index: chunkIndex,
+              content: result.value.content,
+              usage: result.value.usage
+            });
+            
+            // Accumulate usage
+            if (result.value.usage) {
+              totalUsage.prompt_tokens += result.value.usage.prompt_tokens;
+              totalUsage.completion_tokens += result.value.usage.completion_tokens;
+              totalUsage.total_tokens += result.value.usage.total_tokens;
+            }
+          } else {
+            console.error(`❌ Batch processing failed for chunk ${chunkIndex + 1}:`, result.reason);
+            // Fallback to original content
+            results.push({
+              index: chunkIndex,
+              content: chunks[chunkIndex]
+            });
+          }
+        });
+      }
+      
+      // Sort results by index to maintain correct order
+      results.sort((a, b) => a.index - b.index);
+      
+      // Reconstruct document in correct order
+      const cleanedContent = results.map(r => r.content).join('');
+      
+      const reductionPercent = Math.round((1 - cleanedContent.length / markdown.length) * 100);
+      console.log(`✅ All chunks processed successfully!`);
+      console.log(`📊 Total length: ${markdown.length} → ${cleanedContent.length} chars (${reductionPercent}% reduction)`);
+      console.log(`📊 Total usage:`, totalUsage);
+      
+      return { content: cleanedContent, usage: totalUsage };
+      
+    } catch (error) {
+      console.error('❌ Chunked document cleaning failed:', error);
+      console.log('🔄 Falling back to original content');
+      return { content: markdown };
     }
   }
 

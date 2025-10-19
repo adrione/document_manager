@@ -192,6 +192,13 @@ export function MarkdownPreview({
                 td: ({ children }) => (
                   <td className="border border-gray-200 px-3 py-2">{children}</td>
                 ),
+                img: ({ src, alt, ...props }) => {
+                  // Don't render images with empty src to avoid browser warning
+                  if (!src || (typeof src === 'string' && src.trim() === '')) {
+                    return null;
+                  }
+                  return <img src={src} alt={alt || ''} {...props} />;
+                },
               }}
             >
               {markdown}

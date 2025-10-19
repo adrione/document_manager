@@ -164,18 +164,17 @@ export class QdrantManager {
       // Create collection with correct hybrid vector configuration  
       const collectionConfig: Record<string, unknown> = {
         // Dense vectors configuration
-        dense: {
-          text: {
+        vectors: {
+          dense: {
             size: this.config.models.dense.dimensions,
             distance: 'Cosine',
-            on_disk: false
           },
         },
         // Sparse vectors configuration (separate property!)
-        sparse: {
-          text: {
-            modifier: 'idf'
-          }
+        sparse_vectors: {
+          sparse: {
+            modifier: 'idf', // Use IDF modifier for BM25-like behavior
+          },
         },
       };
 

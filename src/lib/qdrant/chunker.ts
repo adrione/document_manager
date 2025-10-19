@@ -509,13 +509,13 @@ export function chunkByHeaders(text: string, metadata: DocumentMetadata): Qdrant
             console.error(`      Oversized chunk ${idx}: ${tokens} tokens (max: ${MAX_CHUNK_SIZE})`);
           });
           
-          // Emergency: Force split oversized chunks by character count
+          // Emergency: Force split oversized chunks by sentences
           const repairedChunks: string[] = [];
           for (const chunk of sectionChunks) {
             const chunkTokens = countTokens(chunk);
             if (chunkTokens > MAX_CHUNK_SIZE) {
-              console.log(`   🔧 Force-splitting oversized chunk (${chunkTokens} tokens)...`);
-              // Split by sentences as last resort
+              console.log(`   🔧 Force-splitting oversized chunk (${chunkTokens} tokens) by sentences...`);
+              // Split by sentences as first attempt
               const sentences = chunk.split(/(?<=[.!?])\s+/);
               let currentChunk = '';
               let currentTokens = 0;
@@ -538,7 +538,39 @@ export function chunkByHeaders(text: string, metadata: DocumentMetadata): Qdrant
               repairedChunks.push(chunk);
             }
           }
-          sectionChunks = repairedChunks;
+          
+          // Secondary fallback: Split by character count if sentence splitting still failed
+          const finalChunks: string[] = [];
+          for (const chunk of repairedChunks) {
+            const chunkTokens = countTokens(chunk);
+            if (chunkTokens > MAX_CHUNK_SIZE) {
+              console.warn(`   ⚠️  Chunk still oversized (${chunkTokens} tokens) after sentence split. Using character-based split...`);
+              // Brute force: split by character count
+              // Approximate: 1 token ≈ 4 characters, target 400 tokens = ~1600 chars
+              const targetChars = TARGET_CHUNK_SIZE * 4;
+              let position = 0;
+              
+              while (position < chunk.length) {
+                const slice = chunk.substring(position, position + targetChars);
+                const sliceTokens = countTokens(slice);
+                
+                if (sliceTokens > MAX_CHUNK_SIZE) {
+                  // Still too big, reduce further
+                  const safeChars = Math.floor(targetChars * (TARGET_CHUNK_SIZE / sliceTokens));
+                  finalChunks.push(chunk.substring(position, position + safeChars));
+                  position += safeChars;
+                } else {
+                  finalChunks.push(slice);
+                  position += targetChars;
+                }
+              }
+              console.log(`   ✅ Character-based split complete: ${chunkTokens} tokens → ${finalChunks.length - (finalChunks.length - 1)} chunks`);
+            } else {
+              finalChunks.push(chunk);
+            }
+          }
+          
+          sectionChunks = finalChunks;
           console.log(`   ✅ Force-split complete: ${sectionChunks.length} chunks`);
         }
       }

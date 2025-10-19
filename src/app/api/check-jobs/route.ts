@@ -184,7 +184,16 @@ export async function POST(_request: NextRequest) {
                 }
               }
             } catch (metadataError) {
-              console.error(`Failed to extract metadata for ${doc.id}:`, metadataError);
+              console.error(`❌ Metadata extraction failed for ${doc.id}:`, metadataError);
+              
+              // Update document status to ERROR so it doesn't stay stuck in "Extracting Metadata" state
+              await prisma.document.update({
+                where: { id: doc.id },
+                data: {
+                  status: 'ERROR',
+                  errorMessage: `Metadata extraction failed: ${metadataError instanceof Error ? metadataError.message : 'Unknown error'}`
+                }
+              });
             }
 
             updated++;
@@ -346,6 +355,15 @@ export async function POST(_request: NextRequest) {
                   }
                 } catch (metadataError) {
                   console.error(`❌ Metadata extraction failed after Marker-PDF fallback:`, metadataError);
+                  
+                  // Update document status to ERROR so it doesn't stay stuck in processing state
+                  await prisma.document.update({
+                    where: { id: doc.id },
+                    data: {
+                      status: 'ERROR',
+                      errorMessage: `Metadata extraction failed after Marker-PDF fallback: ${metadataError instanceof Error ? metadataError.message : 'Unknown error'}`
+                    }
+                  });
                 }
                 
                 updated++;
