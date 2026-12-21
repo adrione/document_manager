@@ -94,3 +94,8 @@ documents/
 
 # Uploaded files for processing
 uploads/
+
+# Runtime logs and local reports
+logs/
+*_report.json
+backup_*.json

@@ -53,22 +53,7 @@ Copy the example environment file:
 cp .env.example .env.local
 ```
 
-Edit `.env.local` with your API keys:
-
-```env
-# NextAuth Configuration
-NEXTAUTH_SECRET=your-super-secret-key-here
-NEXTAUTH_URL=http://localhost:3000
-
-# OpenAI Configuration  
-OPENAI_API_KEY=sk-your-openai-api-key-here
-
-# Llama Cloud Configuration
-LLAMA_CLOUD_API_KEY=your-llamacloud-api-key-here
-
-# Local storage is used instead of Google Drive
-# No additional configuration needed
-```
+Edit `.env.local` with your own API keys and database URL. `.env.example` lists every variable the app reads.
 
 ### 3. Database Setup
 
@@ -77,7 +62,7 @@ Initialize the database and seed the demo user:
 ```bash
 npx prisma generate
 npx prisma db push
-npm run db:seed
+SEED_ADMIN_EMAIL=you@example.com SEED_ADMIN_PASSWORD='choose-a-strong-password' npm run db:seed
 ```
 
 ### 4. Start Development Server
@@ -86,10 +71,7 @@ npm run db:seed
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) and sign in with:
-
-- **Email**: `admin@example.com`  
-- **Password**: `CHANGE_ME_SEED_PASSWORD`
+Open [http://localhost:3000](http://localhost:3000) and sign in with the email and password you passed to `npm run db:seed`.
 
 ## API Configuration Guide
 
@@ -188,7 +170,7 @@ src/
 
 🔒 **Important Security Considerations**:
 
-- The demo user credentials are for development only
+- Set your own seed credentials through `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`; none ship with the repo
 - Change `NEXTAUTH_SECRET` in production
 - Use environment variables for all API keys
 - Service account keys should be kept secure
@@ -306,7 +288,7 @@ This project follows modern development practices:
 
 ## License
 
-This project is for educational and development purposes. Check individual service terms for production use.
+Licensed under the [Apache License 2.0](LICENSE). Third-party services (OpenAI, LlamaCloud, DataLab, Qdrant, Google Drive) are governed by their own terms.
 
 ---
 
